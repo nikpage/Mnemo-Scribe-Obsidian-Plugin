@@ -12,6 +12,7 @@ import type { Narrow } from "@/lib/note/what-next-target";
 import { BUILT_IN_FORMS, type BuiltInForm, type FormRow, TEXT_MAX, backgroundWords } from "@/lib/writing/forms";
 import { MARKS, type Measures, measure } from "@/lib/writing/measure";
 import { DEFAULT_MODELS, OPENING_MAX, type Outline, type Step, WRITING_MODELS, type WritingModel } from "@/lib/writing/piece-shape";
+import { type Block, ESSAY } from "@/lib/writing/essay-shape";
 import type { VoiceRow } from "@/lib/writing/voices";
 import { PressButton, type Quote, ReadingProse, SpentLine } from "@/components/reading-prose";
 import { NoteLink } from "@/components/note-link";
@@ -129,15 +130,15 @@ export function MeasuresTable({ columns }: { columns: { label: string; m: Measur
  * is picked it is the type's own, else the voice with the most examples, else
  * none; until a recording is picked, the latest.
  */
-export function usePieceChoice() {
+export function usePieceChoice(first: { form?: string; brief?: string } = {}) {
   const voices = useApi<{ voices: VoiceRow[] }>(VOICES);
   const forms = useApi<{ forms: FormRow[] }>(FORMS);
   const recordings = useApi<{ notes: SpokenRow[] }>(SPOKEN);
   const [source, setSource] = useState<"notes" | "spoken">("notes");
   const [pickedSpoken, setSpoken] = useState("");
-  const [form, setForm] = useState(`key:${BUILT_IN_FORMS[0].id}`);
+  const [form, setForm] = useState(`key:${first.form ?? BUILT_IN_FORMS[0].id}`);
   const [picked, setVoice] = useState("");
-  const [brief, setBrief] = useState("");
+  const [brief, setBrief] = useState(first.brief ?? "");
   const [background, setBackground] = useState("");
   const [opening, setOpening] = useState("");
   const [models, setModels] = useState<Record<Step, WritingModel>>(DEFAULT_MODELS);
@@ -218,9 +219,10 @@ export function useStartPiece(c: PieceChoice, requote: () => Promise<Quote | und
  * first; its voice; what it is written from (the person's notes, or one of
  * their recordings shaped); and what it is about. `links` false where
  * Settings and the recorder are not at hand: no "Change types…", "Change
- * voices…" or "Record one now…".
+ * voices…" or "Record one now…". `mic` says what it is about aloud, where
+ * the app has its microphone.
  */
-export function PieceFields({ choice: c, links = true }: { choice: PieceChoice; links?: boolean }) {
+export function PieceFields({ choice: c, links = true, mic }: { choice: PieceChoice; links?: boolean; mic?: (onHeard: (text: string) => void) => React.ReactNode }) {
   const { lang, t } = useLang();
   const n = (words: number) => formatCount(words, lang);
   const types = [
@@ -280,8 +282,9 @@ export function PieceFields({ choice: c, links = true }: { choice: PieceChoice; 
 
       <section className="space-y-2">
         <h3 className="text-sm font-semibold">{t("pieceBrief")}</h3>
-        <p className="text-xs text-muted-foreground">{t(c.spoken !== null ? "pieceBriefSpokenWhat" : "pieceBriefWhat")}</p>
+        <p className="text-xs text-muted-foreground">{t(c.spoken !== null ? "pieceBriefSpokenWhat" : c.form === `key:${ESSAY}` ? "pieceBriefEssayWhat" : "pieceBriefWhat")}</p>
         <textarea value={c.brief} onChange={(e) => c.setBrief(e.target.value)} maxLength={4000} rows={4} aria-label={t("pieceBrief")} data-tip={t("tipPieceBrief")} className={inputClass()} />
+        {mic?.((text) => c.setBrief((was) => [was.trim(), text].filter(Boolean).join("\n\n").slice(0, 4000)))}
       </section>
     </>
   );
@@ -389,6 +392,13 @@ export type Piece = {
   models: Record<Step, WritingModel>;
   error: string | null;
   created_at: string;
+  started_at?: string;
+  /** An essay's (`components/essay.tsx`): put together from its blocks as said, its changes in words used, its sections left out, when it was made final. */
+  said?: boolean;
+  changes?: number;
+  skipped?: string[];
+  blocks?: Block[];
+  final_at?: string | null;
   spent?: { costUsd: number; readTokens: number; wroteTokens: number };
 };
 
@@ -405,9 +415,10 @@ export const pieceUrl = (id: string) => `${PIECES}?id=${encodeURIComponent(id)}`
  * from a recording has no outline: anything in it the recording never said
  * is listed above it to check, with "Shape it again" or "They're right",
  * and until then it is not finished. `big` heads it as a page; `written` is
- * what the page offers above a finished piece.
+ * what the page offers above a finished piece; `bare` leaves its heading to
+ * the page that draws it.
  */
-export function PieceView({ id, big = false, written }: { id: string; big?: boolean; written?: (piece: { title: string; text: string }) => React.ReactNode }) {
+export function PieceView({ id, big = false, bare = false, written }: { id: string; big?: boolean; bare?: boolean; written?: (piece: { title: string; text: string }) => React.ReactNode }) {
   const { lang, t } = useLang();
   const page = useApi<PieceAnswer>(pieceUrl(id), {
     refreshInterval: (latest) => (latest?.piece.status === "running" ? 3000 : 0),
@@ -484,6 +495,7 @@ export function PieceView({ id, big = false, written }: { id: string; big?: bool
   const priceWhy = (q: Quote | undefined, key: "pieceCostWrite" | "pieceCostOutline") =>
     q?.credits != null ? t(key, { n: q.credits, notes: q.notes ?? 0, balance: q.balance ?? 0 }) : undefined;
   const title = outline?.title || piece.title || piece.brief;
+  // Said aloud, whole or block by block: what it must not add to is the recording.
   const shaped = Boolean(piece.spoken_id);
   const unkept = piece.unkept ?? [];
 
@@ -506,13 +518,17 @@ export function PieceView({ id, big = false, written }: { id: string; big?: bool
 
   return (
     <div>
-      {big ? <h1 className="mb-1 text-2xl font-bold">{title}</h1> : <h3 className="mb-1 text-sm font-semibold">{title}</h3>}
-      <p className="mb-1 text-sm text-muted-foreground">
-        {formName(t, piece.form_key, piece.form_name)} · {piece.voice_name ?? t("writingNoVoice")} · {formatDate(piece.created_at, lang)}
-        {piece.notes ? ` · ${t("libraryNotes", { n: piece.notes })}` : ""}
-      </p>
-      <SpentLine spent={piece.spent} />
-      <p className="mt-3 text-sm">{piece.brief}</p>
+      {!bare && (
+        <>
+          {big ? <h1 className="mb-1 text-2xl font-bold">{title}</h1> : <h3 className="mb-1 text-sm font-semibold">{title}</h3>}
+          <p className="mb-1 text-sm text-muted-foreground">
+            {formName(t, piece.form_key, piece.form_name)} · {piece.voice_name ?? t("writingNoVoice")} · {formatDate(piece.created_at, lang)}
+            {piece.notes ? ` · ${t("libraryNotes", { n: piece.notes })}` : ""}
+          </p>
+          <SpentLine spent={piece.spent} />
+          <p className="mt-3 text-sm">{piece.brief}</p>
+        </>
+      )}
 
       {piece.status === "running" && <Notice className="mt-6">{t(shaped ? "pieceShapingWhat" : piece.stage === "outline" ? "pieceOutliningWhat" : "pieceWritingWhat")}</Notice>}
       {piece.status === "failed" && <Notice tone="error" className="mt-6">{t(piece.error === "declined" ? "pieceDeclined" : "pieceFailed")}</Notice>}
@@ -520,7 +536,7 @@ export function PieceView({ id, big = false, written }: { id: string; big?: bool
 
       {piece.stage === "piece" && piece.status === "done" && piece.piece && unkept.length > 0 && (
         <section className="mt-6 space-y-3">
-          <Notice tone="primary">{shaped ? t("pieceUnkept", { list: unkept.join(", ") }) : t("pieceQuotesChanged", { list: unkept.map((q) => `“${q}”`).join(", ") })}</Notice>
+          <Notice tone="primary">{shaped || piece.said ? t("pieceUnkept", { list: unkept.join(", ") }) : t("pieceQuotesChanged", { list: unkept.map((q) => `“${q}”`).join(", ") })}</Notice>
           <Button size="sm" tip={t("tipPieceChecked")} disabled={busy} onClick={() => void checked()}>
             {t("pieceChecked")}
           </Button>

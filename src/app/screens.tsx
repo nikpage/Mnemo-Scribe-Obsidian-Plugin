@@ -47,7 +47,7 @@ export function forgetScreens() {
 function Write({ at }: { at: string }) {
   const [path, query] = at.split("?");
   const id = /^\/write\/([^/]+)$/.exec(path)?.[1];
-  if (path === "/write/new") return <NewPiece of={new URLSearchParams(query).get("of") ?? undefined} />;
+  if (path === "/write/new") return <NewPiece of={new URLSearchParams(query).get("of") ?? undefined} about={new URLSearchParams(query).get("about") ?? undefined} />;
   if (id) return <PiecePage key={id} id={id} />;
   return <WriteHome />;
 }

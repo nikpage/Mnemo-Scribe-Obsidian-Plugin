@@ -11,6 +11,7 @@ import { allAnswered, send, useApi } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { tagsByUse } from "@/lib/note/notes-page";
 import { type Scope, startOf } from "@/lib/note/what-next-target";
+import { ESSAY } from "@/lib/writing/essay-shape";
 import { SaveAsNote } from "@/components/save-as-note";
 import { WhichNotes, readOf, useWhich } from "@/components/what-next";
 import { PIECES, PieceBackground, type PieceAnswer, PieceFields, PieceMore, PieceView, type Translate, WriteIt, formName, pieceUrl, refused, usePieceChoice } from "@/components/write-it";
@@ -30,18 +31,23 @@ export type PieceRow = {
   status: "running" | "done" | "failed";
   notes: number | null;
   created_at: string;
+  /** An essay's: put together from its blocks as said, when it was made final, its blocks with words of how many. */
+  said?: boolean;
+  final_at?: string | null;
+  blocks?: { done: number; of: number };
 };
 
 /** Where a piece is: its outline being written or waiting, the piece being written or shaped, to check, done or failed. */
-export function pieceState(t: Translate, p: Pick<PieceRow, "stage" | "status" | "spoken_id" | "unkept">): string {
-  if (p.status === "running") return t(p.spoken_id ? "pieceShaping" : p.stage === "outline" ? "pieceOutlining" : "pieceWriting");
+export function pieceState(t: Translate, p: Pick<PieceRow, "stage" | "status" | "spoken_id" | "unkept" | "said" | "blocks">): string {
+  if (p.status === "running") return t(p.said && p.stage === "piece" ? "sayPutting" : p.spoken_id ? "pieceShaping" : p.stage === "outline" ? "pieceOutlining" : "pieceWriting");
   if (p.status === "failed") return t("pieceFailedShort");
   if (p.unkept?.length) return t("pieceCheck");
+  if (p.blocks?.done && (p.stage === "outline" || p.said)) return t("sayProgress", { n: p.blocks.done, of: p.blocks.of });
   return t(p.stage === "outline" ? "pieceOutlineReady" : "pieceDone");
 }
 
-/** Written, and nothing in it waiting to be checked against the recording. */
-const finished = (p: PieceRow) => p.stage === "piece" && p.status === "done" && !p.unkept?.length;
+/** Written, and nothing in it waiting to be checked against the recording; an essay said block by block only once it is made final. */
+const finished = (p: PieceRow) => p.stage === "piece" && p.status === "done" && !p.unkept?.length && (!p.said || Boolean(p.final_at));
 
 /** Pieces newest first, each opening on its own page; a draft says where it is. */
 function PieceList({ pieces }: { pieces: PieceRow[] }) {
@@ -118,11 +124,12 @@ export function WriteHome() {
  * it read), what it must stay true to (folded unless a story), and under
  * More its opening words and models. One press, at the
  * price on it, writes the outline; the piece's page takes it from there.
+ * `about`, an idea from a Brain output, starts it as an essay on that idea.
  */
-export function NewPiece({ of }: { of?: string }) {
+export function NewPiece({ of, about, mic }: { of?: string; about?: string; mic?: (onHeard: (text: string) => void) => React.ReactNode }) {
   const { t } = useLang();
   const router = useRouter();
-  const choice = usePieceChoice();
+  const choice = usePieceChoice(about ? { form: ESSAY, brief: about.slice(0, 4000) } : {});
   const counts = useCounts();
   const tags = useMemo(() => tagsByUse(counts.data?.sets ?? []), [counts.data]);
   const output = useApi<{ reading: { id: string; scope: Scope; target: string; title: string } }>(of ? `/api/notes/what-next?id=${encodeURIComponent(of)}` : null);
@@ -142,7 +149,7 @@ export function NewPiece({ of }: { of?: string }) {
       <p className="mb-8 text-sm text-muted-foreground">{t("pieceNewWhat")}</p>
 
       <div className="space-y-8">
-        <PieceFields choice={choice} />
+        <PieceFields choice={choice} mic={mic} />
 
         {choice.spoken === null && (
           <section className="space-y-2">
@@ -162,8 +169,12 @@ export function NewPiece({ of }: { of?: string }) {
   );
 }
 
-/** One piece on its own page: the piece, "Save as my note" once it is written, and its delete. */
-export function PiecePage({ id }: { id: string }) {
+/**
+ * One piece on its own page: the piece, "Save as my note" once it is written,
+ * and its delete. `Essay` draws an essay written from an outline, where the
+ * app can record it (`components/essay.tsx`); the plugins pass none.
+ */
+export function PiecePage({ id, Essay }: { id: string; Essay?: React.ComponentType<{ id: string; written: (piece: { title: string; text: string }) => React.ReactNode }> }) {
   const { t } = useLang();
   const router = useRouter();
   const confirm = useConfirm();
@@ -184,12 +195,13 @@ export function PiecePage({ id }: { id: string }) {
     }
   }
 
+  const written = (p: { title: string; text: string }) => <div className="mt-4"><SaveAsNote title={p.title} text={p.text} piece={id} /></div>;
   return (
     <main className="mx-auto max-w-3xl p-4 md:p-6">
       <Link href="/write" data-tip={t("tipPieceBack")} className="mb-4 inline-block text-sm text-primary hover:underline">
         ← {t("writeNav")}
       </Link>
-      <PieceView id={id} big written={(p) => <div className="mt-4"><SaveAsNote title={p.title} text={p.text} piece={id} /></div>} />
+      {Essay && piece?.form_key === ESSAY && !piece.spoken_id ? <Essay id={id} written={written} /> : <PieceView id={id} big written={written} />}
       {note && <Notice tone="error" className="mt-4">{note}</Notice>}
       {piece && piece.status !== "running" && (
         <Button variant="link" tip={t("tipPieceDelete")} onClick={() => void remove()}>

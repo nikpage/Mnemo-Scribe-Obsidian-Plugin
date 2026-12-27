@@ -87,8 +87,8 @@ export function Additions({ more }: { more: Under[] }) {
   );
 }
 
-/** A reading's text by its headings, each Elaborate written under the heading it writes out, then its additions. */
-export function ReadingProse({ text, more = [] }: { text: string; more?: Under[] }) {
+/** A reading's text by its headings, each Elaborate written under the heading it writes out, then its additions. `under` adds to each part what can be done with it. */
+export function ReadingProse({ text, more = [], under }: { text: string; more?: Under[]; under?: (part: { heading: string; body: string }) => React.ReactNode }) {
   return (
     <div className="space-y-4">
       {readingSections(text).map((section, i) => {
@@ -102,6 +102,7 @@ export function ReadingProse({ text, more = [] }: { text: string; more?: Under[]
                 <Prose text={readingSections(out.reading!).map((s) => [s.heading, s.body].filter(Boolean).join("\n\n")).join("\n\n")} />
               </div>
             )}
+            {section.heading && section.body && under?.({ heading: section.heading, body: section.body })}
           </section>
         );
       })}

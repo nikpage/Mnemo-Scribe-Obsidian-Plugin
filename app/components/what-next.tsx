@@ -186,6 +186,11 @@ function ReadingBody({ reading, label }: { reading: ReturnType<typeof useReading
                   <Cost credits={price?.credits} why={why} />
                 </Button>
               ))}
+            {section.heading && section.body && subjectOf(done.target)?.kind === "inspiration" && (
+              <div>
+                <WriteIdea reading={done.id} heading={section.heading} body={section.body} />
+              </div>
+            )}
           </section>
         );
       })}
@@ -748,3 +753,13 @@ export function readOf(t: ReturnType<typeof useLang>["t"], scope: Scope, target:
 
 /** New piece, starting on the notes a Brain output read. */
 export const writeFrom = (readingId: string) => `/write/new?of=${encodeURIComponent(readingId)}`;
+
+/** An idea of an "Ideas to write" reading as the essay it could be: New piece, its brief and its notes filled in. */
+export function WriteIdea({ reading, heading, body }: { reading: string; heading: string; body: string }) {
+  const { t } = useLang();
+  return (
+    <Link href={`${writeFrom(reading)}&about=${encodeURIComponent(`${heading}\n\n${body}`.slice(0, 1500))}`} data-tip={t("tipWriteIdea")} className="mt-1 inline-block text-sm text-primary hover:underline">
+      {t("writeIdea")} →
+    </Link>
+  );
+}

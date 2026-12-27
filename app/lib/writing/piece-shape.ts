@@ -7,7 +7,17 @@ import type { TEXT_MODELS } from "@/lib/ai/cost";
 export const Outline = z.object({
   title: z.string().trim().min(1).max(200),
   sections: z
-    .array(z.object({ heading: z.string().trim().min(1).max(300), says: z.string().trim().min(1).max(4000), words: z.number().int().min(30).max(20_000) }))
+    .array(
+      z.object({
+        heading: z.string().trim().min(1).max(300),
+        says: z.string().trim().min(1).max(4000),
+        words: z.number().int().min(30).max(20_000),
+        /** An essay's section only (`essay-shape.ts`): its own id, questions to answer aloud, the person's own words from their notes. */
+        id: z.string().min(1).max(64).optional(),
+        ask: z.array(z.string().trim().min(1).max(500)).max(5).optional(),
+        quotes: z.array(z.object({ id: z.string().max(64), quote: z.string().max(2000) })).max(6).optional(),
+      })
+    )
     .min(1)
     .max(30),
 });
