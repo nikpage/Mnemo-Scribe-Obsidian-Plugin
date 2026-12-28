@@ -21,8 +21,7 @@ export function clicked<E extends { defaultPrevented: boolean; preventDefault():
  * the app's notes page asks it, and opens the note it names.
  */
 export function follow(shell: Shell, href: string): void {
-  if (/^\/write(\/|\?|$)/.test(href)) return shell.go(href);
-  if (/^\/settings(\/|\?|$)/.test(href)) return shell.away(href);
+  if (/^\/(settings|write)(\/|\?|$)/.test(href)) return shell.away(href);
   void idOf(href).then((id) => id && shell.open(id));
 }
 
@@ -37,8 +36,8 @@ async function idOf(href: string): Promise<string | null> {
 
 /**
  * `next/link` as the plugins run the app's screens: a link to a note opens
- * that note in this app; a Write page opens in the Write tab; Settings, which
- * the panel has not, opens in the browser.
+ * that note in this app; Settings and Write,
+ * which the panel has not, open in the browser.
  */
 export default function Link({ href, className, children, ...rest }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; "data-tip"?: string }) {
   const shell = useNotes();

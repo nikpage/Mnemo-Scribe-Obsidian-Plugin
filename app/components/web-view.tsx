@@ -172,11 +172,10 @@ function curve(ax: number, ay: number, bx: number, by: number, bow: number): str
 /**
  * The Web: one picture for the set in the address (`?set=`), every anchor an
  * orange centre in it, one list per anchor beside it; a bare address is the
- * one walk from the tag with most notes. `links` is false where the app's own
- * pages are not reachable (a note app's panel).
+ * one walk from the tag with most notes.
  */
-export function WebView({ set, links = true }: { set?: WebSet; links?: boolean }) {
-  return <WalkPanel anchorKey={(set?.live ?? []).join(",")} struck={set?.struck ?? NO_TAGS} links={links} />;
+export function WebView({ set }: { set?: WebSet }) {
+  return <WalkPanel anchorKey={(set?.live ?? []).join(",")} struck={set?.struck ?? NO_TAGS} />;
 }
 
 /**
@@ -184,7 +183,7 @@ export function WebView({ set, links = true }: { set?: WebSet; links?: boolean }
  * The list's rows make the trail: the notes and tags pressed, kept across walks, each lit with what one step reaches.
  * "View this map" draws only the trail, each a centre with what one step reaches; "Use" opens the Brain on exactly it.
  */
-function WalkPanel({ anchorKey, struck: struckTags, links }: { anchorKey: string; struck: string[]; links: boolean }) {
+function WalkPanel({ anchorKey, struck: struckTags }: { anchorKey: string; struck: string[] }) {
   const { t, lang } = useLang();
   setAllLabel(t("walkAll"));
   const struck = useMemo(() => new Set(struckTags), [struckTags]);
@@ -774,7 +773,7 @@ function WalkPanel({ anchorKey, struck: struckTags, links }: { anchorKey: string
               {t("walkBrainClose")}
             </Button>
           </div>
-          <BrainOf key={priced?.target} pick={pick} alone links={links} />
+          <BrainOf key={priced?.target} pick={pick} alone />
         </section>
       )}
       <div className="mb-3 flex flex-wrap items-center gap-3">

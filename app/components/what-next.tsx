@@ -1,6 +1,7 @@
 "use client";
 
 // [Guru]
+import { EssayLink } from "@/components/essay-link";
 import { type ReactNode, useMemo, useState } from "react";
 import { ApiError, allAnswered, answeredNow, send, useApi } from "@/lib/api";
 import { useCounts } from "@/hooks/use-notes-page";
@@ -142,7 +143,7 @@ function useAsk(on: boolean) {
     }
   }
 
-  return { price: quote.data, asking, asked, done, message: note ?? failed, press };
+  return { price: quote.data, asking, asked, id: askId, done, message: note ?? failed, press };
 }
 
 /** The reading itself, each heading with its Elaborate at its price. */
@@ -188,7 +189,7 @@ function ReadingBody({ reading, label }: { reading: ReturnType<typeof useReading
               ))}
             {section.heading && section.body && subjectOf(done.target)?.kind === "inspiration" && (
               <div>
-                <WriteIdea reading={done.id} heading={section.heading} body={section.body} />
+                <EssayLink from={`reading:${done.id}`} about={`${section.heading}\n\n${section.body}`} />
               </div>
             )}
           </section>
@@ -338,17 +339,15 @@ export function WhatNext({ scope, target = "" }: { scope: "overview" | "tags" | 
  * The Brain for the store: its tags on offer, most used first, and centred
  * on `centreId` when a note is open, or on `ask`, a question brought from
  * Search. The app's Brain panel and the plugins' Brain tab are both this,
- * drawn once all is in. `map` offers "Pick on the map" (the app's panel);
- * `links` is false where the app's own pages are not reachable (a note app's
- * panel).
+ * drawn once all is in. `map` offers "Pick on the map" (the app's panel).
  */
-export function BrainOf({ within, struck, alone, centreId, of, pick, ask, map = false, links = true }: { within?: string[]; struck?: string[]; alone?: boolean; centreId?: string; of?: { id: string; title: string }; pick?: Trail; ask?: AskStart; map?: boolean; links?: boolean }) {
+export function BrainOf({ within, struck, alone, centreId, of, pick, ask, map = false }: { within?: string[]; struck?: string[]; alone?: boolean; centreId?: string; of?: { id: string; title: string }; pick?: Trail; ask?: AskStart; map?: boolean }) {
   const counts = useCounts();
   const centre = useApi<{ recordings: { id: string; path: string }[] }>(centreId ? `/api/recordings?ids=${centreId}` : null);
   const tags = useMemo(() => tagsByUse(counts.data?.sets ?? []), [counts.data]);
   if (!allAnswered(counts, centreId ? centre : { data: null })) return null;
   const here = centre.data?.recordings[0];
-  return <BrainReading tags={tags} within={within} struck={struck} alone={alone} centre={here ? { id: here.id, title: here.path } : undefined} of={of} pick={pick} ask={ask} map={map} links={links} />;
+  return <BrainReading tags={tags} within={within} struck={struck} alone={alone} centre={here ? { id: here.id, title: here.path } : undefined} of={of} pick={pick} ask={ask} map={map} />;
 }
 
 /**
@@ -554,7 +553,6 @@ export function BrainReading({
   pick,
   ask,
   map = false,
-  links = true,
 }: {
   tags: string[];
   within?: string[];
@@ -572,7 +570,6 @@ export function BrainReading({
   /** Offers "Pick on the map": the Web on the tags chosen. */
   map?: boolean;
   /** False where the app's own pages are not reachable. */
-  links?: boolean;
 }) {
   const { lang, t } = useLang();
   const [job, setJob] = useState<Job>(ask ? "ask" : "picture");
@@ -685,10 +682,10 @@ export function BrainReading({
       )}
 
       {job !== "ask" && asked && <ReadingBody reading={reading} label={labelOf(asked.scope, asked.target)} />}
-      {job !== "ask" && asked && links && reading.done && (
-        <Link href={writeFrom(reading.done.id)} data-tip={t("tipPieceFromNotes")} className="mb-4 block text-xs text-primary hover:underline">
-          {t("pieceFromNotes")} →
-        </Link>
+      {job !== "ask" && asked && reading.done && (
+        <div className="mb-4">
+          <EssayLink from={`reading:${reading.done.id}`} />
+        </div>
       )}
 
       {latest.length > 0 && (
@@ -737,6 +734,11 @@ function AskPress({ asking, question, onPress }: { asking: ReturnType<typeof use
             <p className="whitespace-pre-wrap">{done.answer ?? t("searchNoResults")}</p>
             <SpentLine spent={done.spent} />
           </Notice>
+          {done.answer && asking.id && (
+            <div className="mb-4">
+              <EssayLink from={`ask:${asking.id}`} />
+            </div>
+          )}
         </div>
       )}
     </>
@@ -749,17 +751,4 @@ export function readOf(t: ReturnType<typeof useLang>["t"], scope: Scope, target:
   const { subject, narrow } = askedOf(scope, target);
   const tags = (narrow.only ?? []).map((tag) => `#${tag}`).join(" ");
   return [subject || (tags ? "" : t("brainEverything")), tags].filter(Boolean).join(" · ");
-}
-
-/** New piece, starting on the notes a Brain output read. */
-export const writeFrom = (readingId: string) => `/write/new?of=${encodeURIComponent(readingId)}`;
-
-/** An idea of an "Ideas to write" reading as the essay it could be: New piece, its brief and its notes filled in. */
-export function WriteIdea({ reading, heading, body }: { reading: string; heading: string; body: string }) {
-  const { t } = useLang();
-  return (
-    <Link href={`${writeFrom(reading)}&about=${encodeURIComponent(`${heading}\n\n${body}`.slice(0, 1500))}`} data-tip={t("tipWriteIdea")} className="mt-1 inline-block text-sm text-primary hover:underline">
-      {t("writeIdea")} →
-    </Link>
-  );
 }
