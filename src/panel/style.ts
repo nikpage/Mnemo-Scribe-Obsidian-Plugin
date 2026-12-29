@@ -56,7 +56,6 @@ ${R} .scribe-tabs button { padding: 6px 0; color: var(--s-muted); border-bottom:
 ${R} .scribe-tabs button:hover { color: var(--s-text); }
 ${R} .scribe-tabs button[aria-selected="true"] { color: var(--s-text); border-bottom-color: var(--s-accent); font-weight: 600; }
 ${R} .scribe-status { display: block; color: var(--s-muted); font-size: 12px; margin: 6px 0 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-${R} .scribe-status button { color: var(--s-accent); text-decoration: underline; }
 @container (max-width: 300px) {
   ${R} .scribe-long { display: none; }
   ${R} .scribe-tabs { gap: 10px; }
@@ -84,8 +83,7 @@ ${R} .scribe-btn.is-primary:hover:not(:disabled) { background: var(--s-accent); 
 ${R} .scribe-btn.is-record { color: var(--s-danger); }
 ${R} .scribe-btn.is-recording { background: var(--s-danger); color: #fff; border-color: transparent; }
 ${R} .scribe-btn.is-small { padding: 4px 11px; font-size: 12px; }
-${R} .scribe-link { display: inline-flex; align-items: center; gap: 4px; color: var(--s-accent); font-size: 12px; }
-${R} .scribe-link:hover:not(:disabled) { text-decoration: underline; }
+${R} .scribe-btn.is-quiet { border-color: transparent; color: var(--s-muted); }
 
 ${R} .scribe-options { display: grid; gap: 6px; }
 ${R} .scribe-option { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left; border: 1px solid var(--s-line); border-radius: var(--s-card); padding: 8px 12px; }
@@ -104,7 +102,7 @@ ${R} .scribe-chip > .scribe-count, ${R} .scribe-chip > [aria-hidden] { margin-le
 ${R} .scribe-count { border-radius: 999px; padding: 0 5px; font-size: 10px; background: var(--s-soft); }
 ${R} .scribe-pill { display: inline-flex; align-items: center; max-width: 100%; border: 1px solid var(--s-accent); border-radius: 12px; font-size: 12px; color: var(--s-accent); background: color-mix(in srgb, var(--s-accent) 10%, transparent); }
 ${R} .scribe-pill > :first-child { padding: 2px 4px 2px 10px; }
-${R} .scribe-pill > button:first-child:hover { text-decoration: underline; }
+${R} .scribe-pill > button:first-child:hover { background: var(--s-soft); border-radius: 12px; }
 ${R} .scribe-pill > button:last-child { padding: 2px 9px 2px 3px; }
 
 ${R} .scribe-input { width: 100%; border: 1px solid var(--s-line); border-radius: var(--s-card); padding: 7px 11px; font: inherit; color: var(--s-text); background: var(--s-bg); outline: none; box-shadow: none; height: auto; }

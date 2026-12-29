@@ -10,7 +10,7 @@ import { type AskStart, JOB_LABEL, ReadingText } from "@/components/what-next";
 import { formatCount, formatDate } from "@/lib/format";
 import { NoteRow } from "@/components/note-row";
 import { NoteLink } from "@/components/note-link";
-import { Button, Heading, List, Notice } from "@/components/ui";
+import { Button, Heading, List, Notice, buttonClass } from "@/components/ui";
 import { SwitchesNotice } from "@/components/switches-notice";
 import { EVERYTHING, subjectOf, type Scope } from "@/lib/note/what-next-target";
 import { reportHref } from "@/lib/note/brain-library";
@@ -146,7 +146,7 @@ export function HomeDashboard({ links = true }: { links?: boolean }) {
       <p className="text-xs text-muted-foreground">
         {t("homeNeedsHidden")}{" "}
         <Button
-          variant="link"
+          size="sm"
           tip={t("tipNeedsShow")}
           onClick={() => {
             remember(false);
@@ -164,8 +164,8 @@ export function HomeDashboard({ links = true }: { links?: boolean }) {
             <div className="space-y-1 text-sm">
               {data.needs.tags > 0 &&
                 (links ? (
-                  <Link href="/tags" data-tip={t("tipTagQuestions")} className="block font-medium text-primary hover:underline">
-                    {t("homeTagQuestions", { n: data.needs.tags })} →
+                  <Link href="/tags" data-tip={t("tipTagQuestions")} className={buttonClass("secondary", "sm")}>
+                    {t("homeTagQuestions", { n: data.needs.tags })}
                   </Link>
                 ) : (
                   <p className="font-medium">{t("homeTagQuestions", { n: data.needs.tags })}</p>
@@ -175,7 +175,7 @@ export function HomeDashboard({ links = true }: { links?: boolean }) {
             <>
               <span className="flex-1 text-sm text-muted-foreground">{t("homeNeedsNone")}</span>
               <Button
-                variant="link"
+                size="sm"
                 tip={t("tipNeedsHide")}
                 onClick={() => {
                   remember(true);
@@ -203,8 +203,8 @@ export function HomeDashboard({ links = true }: { links?: boolean }) {
               ))}
             </ul>
             {links && (
-              <Link href={reportHref(report[0].week)} data-tip={t("tipHomeReport")} className="block text-primary hover:underline">
-                {t("libraryReport", { week: formatDate(report[0].week, lang) })} →
+              <Link href={reportHref(report[0].week)} data-tip={t("tipHomeReport")} className={buttonClass("secondary", "sm")}>
+                {t("libraryReport", { week: formatDate(report[0].week, lang) })}
               </Link>
             )}
           </Notice>
@@ -249,7 +249,7 @@ export function HomeDashboard({ links = true }: { links?: boolean }) {
           </List>
         )}
         {!showAll && openCount > SHOWN && (
-          <Button variant="link" className="mt-2" tip={t("tipTodosMore")} onClick={() => setShowAll(true)}>
+          <Button size="sm" className="mt-2" tip={t("tipTodosMore")} onClick={() => setShowAll(true)}>
             {t("homeTodosMore", { n: openCount - SHOWN })}
           </Button>
         )}
@@ -287,7 +287,7 @@ export function HomeDashboard({ links = true }: { links?: boolean }) {
               })}
             </List>
             {!moreReadings && data.readings.length > READINGS_SHOWN && (
-              <Button variant="link" className="mt-2" tip={t("tipReadingsMore")} onClick={() => setMoreReadings(true)}>
+              <Button size="sm" className="mt-2" tip={t("tipReadingsMore")} onClick={() => setMoreReadings(true)}>
                 {t("homeTodosMore", { n: data.readings.length - READINGS_SHOWN })}
               </Button>
             )}
@@ -303,8 +303,8 @@ export function HomeDashboard({ links = true }: { links?: boolean }) {
           ))}
         </List>
         {links && (
-          <Link href="/recent" data-tip={t("tipAllNotes")} className="mt-2 block text-sm text-muted-foreground hover:underline">
-            {t("allNotes")} →
+          <Link href="/recent" data-tip={t("tipAllNotes")} className={`${buttonClass("secondary", "sm")} mt-2`}>
+            {t("allNotes")}
           </Link>
         )}
       </section>

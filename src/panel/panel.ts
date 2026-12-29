@@ -142,7 +142,7 @@ export class Panel {
     const status = this.host.status();
     this.status.replaceChildren();
     if (status.choose) {
-      const go = el("button", this.status, { text: this.t("chooseToSync"), attrs: { "data-tip": this.t("tipChooseToSync") } });
+      const go = el("button", this.status, { cls: "scribe-btn is-small", text: this.t("chooseToSync"), attrs: { "data-tip": this.t("tipChooseToSync") } });
       go.onclick = () => void this.show("sync");
     } else {
       this.status.textContent = status.text;
@@ -172,7 +172,7 @@ export class Panel {
   private topUp(into: HTMLElement) {
     const api = this.host.api();
     if (!api) return;
-    const link = el("button", into, { cls: "scribe-link", text: this.t("topUp"), attrs: { "data-tip": this.t("tipTopUp") } });
+    const link = el("button", into, { cls: "scribe-btn is-small", text: this.t("topUp"), attrs: { "data-tip": this.t("tipTopUp") } });
     link.onclick = () => this.host.link(api.topUpUrl);
   }
 

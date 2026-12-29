@@ -177,7 +177,6 @@ function ReadingBody({ reading, label }: { reading: ReturnType<typeof useReading
               ) : (
                 <Button
                   size="sm"
-                  variant="link"
                   className="mt-1"
                   disabled={writing || price?.credits === null}
                   tip={tipOf(t("tipElaborate"), why)}
@@ -233,7 +232,7 @@ export function BrainHits({ rows }: { rows: LibraryRow[] }) {
       <ul className="space-y-2">
         {rows.map((r) => (
           <li key={r.id}>
-            <Button variant="link" size="sm" className="text-left" aria-expanded={open === r.id} tip={t("tipBrainHit")} onClick={() => setOpen(open === r.id ? null : r.id)}>
+            <Button variant="row" aria-expanded={open === r.id} tip={t("tipBrainHit")} onClick={() => setOpen(open === r.id ? null : r.id)}>
               {r.title || t(JOB_LABEL[kindOf(r.scope, r.target)])} · {t(JOB_LABEL[kindOf(r.scope, r.target)])} · {formatDate(r.created_at, lang)}
             </Button>
             {open === r.id && (
@@ -693,7 +692,7 @@ export function BrainReading({
           <ul className="space-y-1">
             {latest.map((r) => (
               <li key={r.id}>
-                <Button variant="link" size="sm" className="text-left" tip={t("tipBrainEarlier")} onClick={() => {
+                <Button variant="row" tip={t("tipBrainEarlier")} onClick={() => {
                     if (job === "ask") setJob(kindOf(r.scope, r.target));
                     setAsked({ scope: r.scope, target: r.target });
                   }}>

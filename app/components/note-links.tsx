@@ -108,14 +108,14 @@ export function NoteLinks({ recordingId }: { recordingId: string }) {
       )}
       <p className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <span>{lookedAt ? t("linksLooked", { date: formatDate(lookedAt, lang) }) : t("linksNotLooked")}</span>
-        <Button variant="link" className="text-xs" tip={t("tipLinksLookAgain")} disabled={looking} onClick={lookAgain}>
+        <Button size="sm" tip={t("tipLinksLookAgain")} disabled={looking} onClick={lookAgain}>
           {looking ? t("linksLooking") : t("linksLookAgain")}
         </Button>
         {failed && <span>{t("linksLookFailed")}</span>}
       </p>
       {down.length > 0 && (
         <div className="mt-2">
-          <Button variant="link" className="text-xs" tip={t("tipTurnedDown")} onClick={() => setShowDown((open) => !open)}>
+          <Button size="sm" tip={t("tipTurnedDown")} onClick={() => setShowDown((open) => !open)}>
             {t("turnedDown", { n: down.length })}
           </Button>
           <Reveal open={showDown}>

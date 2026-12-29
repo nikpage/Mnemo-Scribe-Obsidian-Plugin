@@ -1,6 +1,7 @@
 "use client";
 
 // [Writer]
+import { buttonClass } from "@/components/ui";
 import Link from "next/link";
 import { useLang } from "@/hooks/use-lang";
 
@@ -14,8 +15,8 @@ export function essayHref({ from, about }: { from?: string; about?: string } = {
 export function EssayLink({ from, about }: { from: string; about?: string }) {
   const { t } = useLang();
   return (
-    <Link href={essayHref({ from, about })} data-tip={t("tipEssayFrom")} className="mt-1 inline-block text-sm text-primary hover:underline">
-      {t(about ? "writeIdea" : "essayFrom")} →
+    <Link href={essayHref({ from, about })} data-tip={t("tipEssayFrom")} className={`${buttonClass("secondary", "sm")} mt-1`}>
+      {t(about ? "writeIdea" : "essayFrom")}
     </Link>
   );
 }

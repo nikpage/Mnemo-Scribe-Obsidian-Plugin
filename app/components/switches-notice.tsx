@@ -1,6 +1,7 @@
 "use client";
 
 // [Librarian]
+import { buttonClass } from "@/components/ui";
 import Link from "next/link";
 import { useLang } from "@/hooks/use-lang";
 import { useCounts } from "@/hooks/use-notes-page";
@@ -22,7 +23,7 @@ export function SwitchesNotice({ kind, aside = 0, link = true }: { kind: "hidden
     <p className="mb-3 text-xs text-muted-foreground">
       {words}{" "}
       {link && (
-        <Link href={SWITCHES_PAGE} data-tip={t("tipSwitchesOpen")} className="text-primary hover:underline">
+        <Link href={SWITCHES_PAGE} data-tip={t("tipSwitchesOpen")} className={buttonClass("secondary", "sm")}>
           {t("switchesOpen")}
         </Link>
       )}

@@ -11,15 +11,15 @@ import { useLang } from "@/hooks/use-lang";
  * screens use are here; one more is a build error, never a wrong look.
  */
 
-type ButtonVariant = "primary" | "secondary" | "danger" | "record" | "warning" | "quiet" | "link";
+type ButtonVariant = "primary" | "secondary" | "danger" | "record" | "warning" | "quiet" | "row";
 const VARIANT: Record<ButtonVariant, string> = {
   primary: "scribe-btn is-primary",
   secondary: "scribe-btn",
   danger: "scribe-btn is-record",
   record: "scribe-btn is-recording",
   warning: "scribe-btn is-primary",
-  quiet: "scribe-link",
-  link: "scribe-link",
+  quiet: "scribe-btn is-quiet",
+  row: "scribe-option",
 };
 
 export function Button({
