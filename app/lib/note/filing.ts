@@ -212,6 +212,12 @@ export function singular(segment: string): string {
   return segment.replace(/s$/, "");
 }
 
+/** Whether two tags are one word written two ways: a plural, or a space for a hyphen. */
+export function sameWord(a: string, b: string): boolean {
+  const word = (tag: string) => singular(tag.replace(/[\s_-]+/g, ""));
+  return word(a) === word(b);
+}
+
 /**
  * Tags with more added, never a second spelling of one already there:
  * "recipes" does not join a note tagged "recipe".

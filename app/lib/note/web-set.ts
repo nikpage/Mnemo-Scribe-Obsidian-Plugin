@@ -50,6 +50,27 @@ export function webSetHref(s: WebSet): string {
   return `${MAP}&${webSetQuery(s) || "set="}`;
 }
 
+/** What the map was opened on when last looked at, and whether the words were just cleared for it. */
+export type Asked = { anchor: string; clearing: boolean };
+
+/**
+ * Which goes when words or a tag are asked for while the map is on something (`anchor`; "" for nothing): the
+ * later of the two stays. "words": the map was just opened on something. "map": the words came after, or came
+ * in the same address (`own`). Null: nothing to settle.
+ */
+export function letGoOf(was: Asked | null, now: { anchor: string; asking: boolean; own: boolean }): "words" | "map" | null {
+  if (!now.asking || !now.anchor) return null;
+  if (was?.anchor === now.anchor) return was.clearing ? null : "map";
+  return !was && now.own ? "map" : "words";
+}
+
+/** The picture to show next: the one on screen until a different search's is whole. The same search answered again never redraws the map; off the map it follows the list. */
+export function nextDrawn<T extends { key: string }>(drawn: T | null, wanted: T | null, map: boolean): T | null {
+  if (!wanted) return drawn;
+  if (drawn && (map ? drawn.key === wanted.key : JSON.stringify(drawn) === JSON.stringify(wanted))) return drawn;
+  return wanted;
+}
+
 const KEPT = "scribe-web-set";
 
 /** This device's last set, as an address query; empty when none or storage is unavailable. */

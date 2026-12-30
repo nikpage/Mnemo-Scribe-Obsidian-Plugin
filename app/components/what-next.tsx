@@ -13,7 +13,7 @@ import { formatDate, formatFactDate } from "@/lib/format";
 import { readingSections } from "@/lib/note/reading-sections";
 import { EVERYTHING, type Kind, type Narrow, type Scope, type Trail, dropTag, flipTag, liveNarrow, monthsBefore, readingOf, startOf, subjectOf } from "@/lib/note/what-next-target";
 import { type LibraryRow, askedOf, kindOf } from "@/lib/note/brain-library";
-import { MAP, webSetHref } from "@/lib/note/web-set";
+import { webSetHref } from "@/lib/note/web-set";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { tipOf } from "@/lib/tooltip";
@@ -629,7 +629,7 @@ export function BrainReading({
           centre={centre}
           of={of}
           ask={job === "ask"}
-          map={live.only.length ? webSetHref({ live: live.only, struck: [] }) : MAP}
+          map={webSetHref({ live: live.only, struck: [] })}
           extra={
             job === "ask"
               ? [

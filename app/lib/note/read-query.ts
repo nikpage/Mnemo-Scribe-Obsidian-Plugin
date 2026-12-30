@@ -14,6 +14,8 @@ export type ReadQuery = {
   words: string;
   /** Each tag with the text it was read from. */
   tags: { raw: string; tag: string }[];
+  /** A `#tag` still being typed, without its #: the start of one of theirs and nothing yet to look for. */
+  partial: string | null;
   /** The date with the text it was read from; the first one named. */
   date: ({ raw: string } & Span) | null;
 };
@@ -181,11 +183,20 @@ export function readQuery(typed: string, known: readonly string[], now = new Dat
   const kept = plain.map(fold);
 
   // The longest tag of theirs that stands after the #, accents aside; none, and the word stays without its #.
+  // A tag's words may be typed with spaces for its hyphens. The start of one, last in the box, is still being typed.
+  const plainly = (text: string) => fold(text).replace(/[-_]/g, " ");
   const byLength = [...known].sort((a, b) => b.length - a.length);
   const tags: ReadQuery["tags"] = [];
+  let partial: string | null = null;
   for (let at = 0; (at = left.indexOf("#", at)) >= 0; ) {
-    const after = fold(left).slice(at + 1);
-    const tag = (at === 0 || left[at - 1] === " ") && byLength.find((x) => after.startsWith(fold(x)) && !/^[\p{L}\p{N}]/u.test(after.slice(x.length)));
+    const after = left.slice(at + 1);
+    const starts = at === 0 || left[at - 1] === " ";
+    const tag = starts && byLength.find((x) => plainly(after).startsWith(plainly(x)) && !/^[\p{L}\p{N}_-]/u.test(after.slice(x.length)));
+    if (starts && !tag && !/\s$/.test(typed) && known.some((x) => plainly(x).startsWith(plainly(after)))) {
+      partial = after;
+      left = left.slice(0, at);
+      break;
+    }
     const raw = tag ? left.slice(at, at + 1 + tag.length) : "";
     if (!tag || kept.includes(fold(raw))) {
       left = left.slice(0, at) + left.slice(at + 1);
@@ -208,7 +219,7 @@ export function readQuery(typed: string, known: readonly string[], now = new Dat
     left = `${left.slice(0, m.index)} ${left.slice(m.index + m[0].length)}`;
     break;
   }
-  return { words: left.replace(/\s+/g, " ").trim(), tags, date };
+  return { words: left.replace(/\s+/g, " ").trim(), tags, partial, date };
 }
 
 /** The box without a chip's text: what its × leaves. */

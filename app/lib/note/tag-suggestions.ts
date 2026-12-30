@@ -3,7 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { claim, release } from "@/lib/ai/claim";
 import { noteText } from "@/lib/note/build";
-import { JOURNAL_WORDS, STORY_NAMES, isMnemo, normalizeSegment, normalizeTags, singular } from "@/lib/note/filing";
+import { JOURNAL_WORDS, STORY_NAMES, isMnemo, normalizeSegment, normalizeTags, sameWord, singular } from "@/lib/note/filing";
 import { primaryLanguage } from "@/lib/note/language";
 import { READ } from "@/lib/note/shelf";
 import { loadSubjects } from "@/lib/note/subjects";
@@ -45,9 +45,11 @@ export const NEW_TAG_NOTES = 2;
  * Whether the person is asked yet. A tag the model proposes waits for a
  * second note, unless one of its notes has no tag at all: a bare note is
  * asked about at once. One the person said out loud, a folder they used, or
- * a tidy-up's is asked at once too.
+ * a tidy-up's is asked at once too. A tag is never asked to be retired, nor
+ * merged into anything but another spelling of itself.
  */
-export function shown(s: Pick<Suggestion, "kind" | "source" | "notes">, bare: (noteId: string) => boolean = () => false): boolean {
+export function shown(s: Pick<Suggestion, "kind" | "source" | "notes"> & Partial<Pick<Suggestion, "tag" | "target">>, bare: (noteId: string) => boolean = () => false): boolean {
+  if (s.kind === "retire" || (s.kind === "merge" && !sameWord(s.tag ?? "", s.target ?? ""))) return false;
   return s.kind !== "new" || s.source !== "model" || s.notes.length >= NEW_TAG_NOTES || s.notes.some((n) => bare(n.id));
 }
 
@@ -385,8 +387,7 @@ const blank: Pick<Suggestion, "target" | "recording_id" | "meaning" | "notes" | 
 
 /**
  * A tidy-up: one look at every tag and the notes carrying it. Meanings for
- * tags without one are written in; merges are saved as suggestions. A tag on fewer than two notes is offered for
- * retirement without asking a model.
+ * tags without one are written in; two spellings of one tag are saved as a merge to keep or skip.
  */
 export async function tidy(admin: Admin, userId: string, runId: string): Promise<void> {
   // A meaning is written, not asked: questions about one from before are closed.
@@ -414,12 +415,8 @@ export async function tidy(admin: Admin, userId: string, runId: string): Promise
   for (const m of plan.meanings) {
     await admin.from("tag_vocabulary").update({ meaning: m.meaning, updated_at: new Date().toISOString() }).eq("user_id", userId).eq("name", m.tag).is("meaning", null);
   }
-  const thin = summaries.filter((t) => t.notes.length < 2 && !plan.merges.some((m) => m.tag === t.name));
-  await closeStale(admin, userId, notes, own, subjects, new Set(thin.map((t) => t.name)));
-  await ask(admin, userId, [
-    ...thin.map((t) => ({ ...blank, kind: "retire" as const, tag: t.name, why: t.notes.length ? "one note" : "no notes", source: "tidy" as const })),
-    ...plan.merges.map((m) => ({ ...blank, kind: "merge" as const, tag: m.tag, target: m.into, why: m.why, source: "tidy" as const })),
-  ]);
+  await closeStale(admin, userId, notes, own, subjects);
+  await ask(admin, userId, plan.merges.map((m) => ({ ...blank, kind: "merge" as const, tag: m.tag, target: m.into, source: "tidy" as const })));
   const byRef = new Map(plan.moves.map((m) => [m.ref, m.tag]));
   for (const tag of own) {
     const moves = Object.fromEntries(alone.filter((n) => n.tags![0] === tag.name).map((n) => [n.id, byRef.get(ref.get(n.id)!) ?? ""]));
@@ -429,8 +426,8 @@ export async function tidy(admin: Admin, userId: string, runId: string): Promise
 }
 
 /**
- * Open questions a tidy-up would no longer ask, closed: a retirement for a
- * tag now on two notes or more, and a new tag the filing rules now bar — one
+ * Open questions the app no longer asks, closed: any retirement, a merge of
+ * two different words, and a new tag the filing rules now bar — one
  * the person has in any spelling, one they turned down in any wording
  * (`alreadyAsked()`), one nobody may hold, one without a meaning, or one no
  * readable note still quotes. A tag the person said or a folder
@@ -441,23 +438,22 @@ async function closeStale(
   userId: string,
   notes: Awaited<ReturnType<typeof readableNotes>>,
   own: { name: string }[],
-  subjects: string[],
-  thin: Set<string>
+  subjects: string[]
 ): Promise<void> {
   const { data } = await admin
     .from("tag_suggestions")
-    .select("id, kind, tag, meaning, notes, source")
+    .select("id, kind, tag, target, meaning, notes, source")
     .eq("user_id", userId)
     .eq("state", "open")
-    .in("kind", ["retire", "new"]);
+    .in("kind", ["retire", "merge", "new"]);
   const names = new Set(own.map((t) => singular(t.name)));
   const down = await skippedNames(admin, userId);
   const text = new Map(notes.map((n) => [n.id, noteText(n)]));
   const stands = (s: Pick<Suggestion, "source" | "notes">) =>
     s.notes.some((n) => text.has(n.id) && ((s.source === "tidy" && !n.why) || quoted(n.why, text.get(n.id)!)));
-  const stale = ((data || []) as Pick<Suggestion, "id" | "kind" | "tag" | "meaning" | "notes" | "source">[]).filter((s) =>
-    s.kind === "retire"
-      ? !thin.has(s.tag)
+  const stale = ((data || []) as Pick<Suggestion, "id" | "kind" | "tag" | "target" | "meaning" | "notes" | "source">[]).filter((s) =>
+    s.kind !== "new"
+      ? !shown(s)
       : (s.source === "model" || s.source === "tidy") &&
         (names.has(singular(s.tag)) || alreadyAsked(s.tag, down) || barred(s.tag, subjects) || !s.meaning?.trim() || !stands(s))
   );
@@ -624,11 +620,11 @@ const SHAPING: Kind[] = ["new", "meaning", "merge", "retire"];
 export async function recheckDue(admin: Admin, userId: string): Promise<boolean> {
   const { data: open } = await admin
     .from("tag_suggestions")
-    .select("kind, source, notes")
+    .select("kind, tag, target, source, notes")
     .eq("user_id", userId)
     .eq("state", "open")
     .in("kind", SHAPING);
-  if ((open || []).some((s: Pick<Suggestion, "kind" | "source" | "notes">) => shown(s))) return false;
+  if ((open || []).some((s: Pick<Suggestion, "kind" | "tag" | "target" | "source" | "notes">) => shown(s))) return false;
   const { data: tags } = await admin.from("tag_vocabulary").select("meaning, checked_meaning").eq("user_id", userId).not("meaning", "is", null);
   return (tags || []).some((t: { meaning: string; checked_meaning: string | null }) => t.meaning !== t.checked_meaning);
 }

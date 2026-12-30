@@ -4,7 +4,7 @@ import { z } from "zod";
 import { generate, readJson } from "@/lib/ai/call";
 import type { CostContext } from "@/lib/ai/cost";
 import { type Lang, LANGUAGE_NAMES } from "@/lib/i18n";
-import { isMnemo, normalizeSegment, singular } from "@/lib/note/filing";
+import { isMnemo, normalizeSegment, sameWord, singular } from "@/lib/note/filing";
 import { theoryLines } from "@/lib/theories";
 
 /**
@@ -293,14 +293,13 @@ Return JSON only, every note once: {"notes":[{"id":"…","tags":[{"tag":"…","w
 export interface Plan {
   /** For tags with none: written straight in, the person rewords them on Tags. */
   meanings: { tag: string; meaning: string }[];
-  merges: { tag: string; into: string; why: string }[];
+  merges: { tag: string; into: string }[];
   /** A note whose only tag is one of these, to another existing tag that fits it ("" = none). */
   moves: { ref: string; tag: string }[];
 }
 
 const PlanReply = z.object({
   meanings: z.array(z.object({ tag: z.unknown(), meaning: z.unknown() })).catch([]),
-  merges: z.array(z.object({ tag: z.unknown(), into: z.unknown(), why: z.unknown() })).catch([]),
   moves: z.array(z.object({ note: z.unknown(), tag: z.unknown() })).catch([]),
 });
 
@@ -314,7 +313,7 @@ export interface TagSummary {
 
 /**
  * The plan, checked: only tags that exist are given meanings (only those
- * without one), merged or moved; a merge goes into a tag that stays.
+ * without one) or moved to; the merges are worked out here, by spelling.
  */
 export function keepPlan(reply: z.infer<typeof PlanReply>, tags: TagSummary[]): Plan {
   // A `mnemo-` tag is the person's alone: no tidy-up names one, in any part of the plan.
@@ -323,16 +322,15 @@ export function keepPlan(reply: z.infer<typeof PlanReply>, tags: TagSummary[]): 
   const name = (raw: unknown) => normalizeSegment(String(raw ?? ""));
   const words = (raw: unknown) => String(raw ?? "").trim();
 
+  // Two spellings of one word, into the one on more notes. Never a model's idea of what means the same.
   const gone = new Set<string>();
-  // No chains: a tag merged away takes nothing in, a tag taking one in is not merged away.
   const merges: Plan["merges"] = [];
-  for (const m of reply.merges) {
-    const tag = name(m.tag);
-    const into = name(m.into);
-    if (!names.has(tag) || !names.has(into) || tag === into || gone.has(tag) || gone.has(into)) continue;
-    if (merges.some((n) => n.into === tag)) continue;
-    merges.push({ tag, into, why: words(m.why) });
-    gone.add(tag);
+  const byUse = [...tags].sort((a, b) => b.notes.length - a.notes.length || a.name.localeCompare(b.name));
+  for (const [i, t] of byUse.entries()) {
+    const into = byUse.slice(0, i).find((x) => !gone.has(x.name) && sameWord(x.name, t.name));
+    if (!into) continue;
+    merges.push({ tag: t.name, into: into.name });
+    gone.add(t.name);
   }
 
   const living = new Set([...names].filter((n) => !gone.has(n)));
@@ -355,8 +353,8 @@ export function keepPlan(reply: z.infer<typeof PlanReply>, tags: TagSummary[]): 
 
 /**
  * A tidy-up: one look at every tag, its meaning, its place and the notes
- * carrying it. Writes meanings for tags without one; proposes merges of tags
- * that mean the same; the person keeps, edits or skips each.
+ * carrying it. Writes meanings for tags without one; proposes merging two
+ * spellings of one word, which the person keeps or skips.
  */
 export async function planTags(
   tags: TagSummary[],
@@ -381,16 +379,15 @@ export async function planTags(
 
 Propose:
 - "meanings": a one-line meaning for every tag that has none — what a note must be about to carry it, judged from its notes.
-- "merges": tags that mean the same thing, or are spellings of one ("into" is the one that stays).
 - "moves": for every note marked [n…] (that tag is its only one), the other tag listed here that the note is plainly about, or "" when none fits. Only tags already listed.
 
 Meanings in ${LANGUAGE_NAMES[opts.lang]}.
 
-Return JSON only: {"meanings":[{"tag":"…","meaning":"…"}],"merges":[{"tag":"…","into":"…","why":"…"}],"moves":[{"note":"n1","tag":"…"}]}`,
+Return JSON only: {"meanings":[{"tag":"…","meaning":"…"}],"moves":[{"note":"n1","tag":"…"}]}`,
       `\n\n${opts.subjects.length ? `CLIENT NAMES (never tags): ${opts.subjects.join(", ")}\n\n` : ""}TAGS:\n${lines.join("\n\n")}`,
     ],
     json: true,
   });
   const read = readJson(reply, PlanReply);
-  return read ? keepPlan(read, tags) : { meanings: [], merges: [], moves: [] };
+  return keepPlan(read ?? { meanings: [], moves: [] }, tags);
 }

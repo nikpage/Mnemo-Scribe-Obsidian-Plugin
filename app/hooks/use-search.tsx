@@ -2,7 +2,7 @@
 
 // [Librarian]
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { answered, useApi } from "@/lib/api";
+import { answered, answeredNow, useApi } from "@/lib/api";
 import { useCounts } from "@/hooks/use-notes-page";
 import type { Shelf } from "@/lib/note/shelf";
 import type { Kind } from "@/lib/note/kinds";
@@ -24,7 +24,7 @@ export type SearchResult = {
   excerpt: string;
 };
 
-/** Everything that narrows a search. The sidebar sets none of it. */
+/** Everything that narrows a search. */
 export type Filters = {
   tags?: string[];
   /** Kinds one passage must all be, with the tags (`kindMatch()`). */
@@ -50,11 +50,13 @@ type Search = {
   drop: (raw: string) => void;
   /** A chip read wrongly: its text is plain words again. */
   asWords: (raw: string) => void;
-  /** The page owns the filters; the sidebar leaves them alone. */
+  /** The page owns the filters. */
   setFilters: (f: Filters) => void;
   /** The filters with what was read from the words. */
   within: Filters;
   results: SearchResult[] | null;
+  /** Whether `results` are still those of the words before. */
+  due: boolean;
   /** Below this a query is not yet a search, and the groups stay on screen. */
   active: boolean;
   /** What only the meaning found, once the words have settled; its own group. */
@@ -110,7 +112,7 @@ function useStill(value: string, ms: number): string {
 const NO_SETS: { tags: string[] }[] = [];
 
 /**
- * One search for the whole app, with two boxes onto it.
+ * One search for the whole app.
  *
  * What is typed is read first, here, by code (`readQuery()`): a #tag of theirs
  * and a loose date become filters. Once typing pauses the server is asked,
@@ -160,6 +162,7 @@ export function SearchProvider({ children }: { children: React.ReactNode }) {
   }, [settled, pages]);
   const typedRes = useApi<Typed>(typedUrl, { keepPreviousData: true, revalidateOnFocus: false });
   const typed = active ? typedRes.data : undefined;
+  const due = active && (settled !== asked || answeredNow(typedRes) === undefined);
 
   // The two answers are one list: what matched by name or tag, then what only
   // the note's own words matched, each note once.
@@ -195,6 +198,7 @@ export function SearchProvider({ children }: { children: React.ReactNode }) {
     setFilters,
     within,
     results,
+    due,
     active,
     meaning,
     meaningDue,

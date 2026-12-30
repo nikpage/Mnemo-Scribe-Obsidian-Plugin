@@ -1,7 +1,7 @@
 "use client";
 
 // [Librarian, Guru]
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useLang } from "@/hooks/use-lang";
@@ -21,11 +21,12 @@ import { KindPicker } from "@/components/kind-picker";
 import { readKinds } from "@/lib/note/kinds";
 import { AddToButton } from "@/components/add-to";
 import { ITEMS } from "@/lib/writing/essay-shape";
-import { WebView } from "@/components/web-view";
+import { type MapStart, WebView } from "@/components/web-view";
 import { formatFactDate } from "@/lib/format";
 import { moveTo } from "@/lib/note/in-place";
 import { thinkHref } from "@/lib/note/think";
-import { type WebSet, readWebSet, rememberWebSet, rememberedWebSet, webSetHref, webSetQuery } from "@/lib/note/web-set";
+import { pickOf } from "@/lib/note/what-next-target";
+import { type Asked, MAP, type WebSet, letGoOf, nextDrawn, readWebSet, rememberWebSet, rememberedWebSet, webSetHref, webSetQuery } from "@/lib/note/web-set";
 import { Button, Chip, Heading, Input, List, Notice, Pill, Reveal, buttonClass, selectClass } from "@/components/ui";
 
 /** How far back a search looks. Days, or everything. */
@@ -40,6 +41,9 @@ function since(range: Range): string | null {
   return from.toISOString();
 }
 
+/** How many tags stand under the box until all are asked for. */
+const TAGS_SHOWN = 12;
+
 /**
  * Finding a note: one box for words, meaning, a #tag and a loose date, and the
  * map of the same results. Typing is free: words matched against the store,
@@ -50,17 +54,18 @@ function since(range: Range): string | null {
  *
  * The map is here and nowhere else: `?view=map`, opened on a set of tags
  * (`set`, `off`), a note (`note`) or anything Mnemo found (`on`), each a pill
- * that narrows the list the same way.
+ * that narrows the list the same way. The last thing asked for wins: words or
+ * a tag chosen here let go of what the map was opened on, and a map opened on
+ * something clears them.
  */
 export function SearchPane() {
   const { t, lang } = useLang();
   const params = useSearchParams();
-  // An address can carry a search — a shared or bookmarked link, or Enter in
-  // the sidebar — and a tag view's "Search these notes" narrows it by `tags`.
+  // An address can carry a search — a shared or bookmarked link — and a tag view's "Search these notes" narrows it by `tags`.
   const asked = params.get("q") || "";
   const within = normalizeTags((params.get("tags") || "").split(","));
   const withinKinds = readKinds(params.get("kinds"));
-  const { query, setQuery, read, drop, asWords, setFilters, within: narrowed, results, active, meaning, meaningDue, more, showMore, brain } = useSearch();
+  const { query, setQuery, read, drop, asWords, setFilters, within: narrowed, results, due, active, meaning, meaningDue, more, showMore, brain } = useSearch();
   const counts = useCounts().data;
 
   const map = params.get("view") === "map";
@@ -73,7 +78,8 @@ export function SearchPane() {
   const around = useApi<{ title: string; notes: string[] }>(on ? `/api/notes/ref?on=${encodeURIComponent(on)}` : null);
   const centre = useApi<{ recordings: { id: string; path: string; label: string }[] }>(note ? `/api/recordings?ids=${note}` : null);
 
-  const [showFilters, setShowFilters] = useState(within.length > 0 || withinKinds.length > 0);
+  const [showFilters, setShowFilters] = useState(withinKinds.length > 0);
+  const [allTags, setAllTags] = useState(false);
   const [tagFilters, setTagFilters] = useState<string[]>(within);
   const [kindFilters, setKindFilters] = useState(withinKinds);
   const [range, setRange] = useState<Range>("any");
@@ -118,8 +124,18 @@ export function SearchPane() {
     }).data?.facts ?? [];
   const shownFacts = trimmed.length >= 3 && !where ? facts : [];
 
-  // The tags on offer are the ones the store actually uses, most used first.
-  const tags = tagsByUse(counts?.sets ?? []);
+  // The tags on offer are the ones the store actually uses, most used first; while a #tag is typed, those holding it.
+  const everyTag = tagsByUse(counts?.sets ?? [], Infinity);
+  const bit = read.partial?.toLowerCase().replace(/[\s_]/g, "-");
+  const matching = bit ? everyTag.filter((tag) => tag.replace(/\s/g, "-").includes(bit)) : everyTag;
+  const tags = allTags ? matching : matching.slice(0, TAGS_SHOWN);
+  const typedTag = (tag: string) => read.tags.find((x) => x.tag === tag);
+  function tapTag(tag: string) {
+    const typed = typedTag(tag);
+    if (typed) return drop(typed.raw);
+    if (read.partial !== null) drop(`#${read.partial}`);
+    setTagFilters((prev) => (prev.includes(tag) ? prev.filter((x) => x !== tag) : [...prev, tag]));
+  }
 
   const pinned = (counts?.pinned ?? []).map((n) => ({ id: n.id, path: n.path, label: noteName(n.path, n.label) }));
 
@@ -140,14 +156,30 @@ export function SearchPane() {
   );
   const bare = map && !params.has("set") && !params.has("off") && !note && !on && !looking;
   const setQueryNow = webSetQuery(set);
-  const [kept] = useState(() => (typeof window === "undefined" ? "" : rememberedWebSet()));
-  const restoring = onDevice && bare && !!kept;
+  const kept = onDevice && bare ? rememberedWebSet() : "";
+  const restoring = !!kept;
   const chose = params.has("set") || params.has("off");
   useEffect(() => {
     if (!onDevice || !map) return;
     if (restoring) moveTo(`/search?view=map&${kept}`, true);
     else if (chose) rememberWebSet(setQueryNow);
   }, [onDevice, map, restoring, kept, chose, setQueryNow]);
+
+  // The last thing asked for wins: a map opened on something clears the words and tags before it;
+  // words or a tag asked for after let go of what it was opened on.
+  const asking = trimmed.length >= 2 || read.tags.length > 0 || read.date !== null || tagFilters.length > 0;
+  const anchor = anchored || chose ? [rawSet, rawOff, note, on].join("|") : "";
+  const last = useRef<Asked | null>(null);
+  useEffect(() => {
+    const goes = letGoOf(last.current, { anchor, asking, own: within.length > 0 });
+    // Kept while the words are on their way out, so the same clearing is never read as new words.
+    last.current = { anchor, clearing: goes === "words" || (goes === null && asking && anchor !== "") };
+    if (goes === "map") moveTo(map ? MAP : "/search", true);
+    if (goes !== "words") return;
+    setQuery("");
+    setTagFilters([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asking, anchor]);
 
   /** The other view of the same results: the address keeps everything else. */
   function show(view: "list" | "map") {
@@ -162,13 +194,28 @@ export function SearchPane() {
   const letGo = () => moveTo(map ? webSetHref({ live: [], struck: [] }) : "/search");
   const setTo = (next: WebSet) => moveTo(map ? webSetHref(next) : `/search?${webSetQuery(next)}`);
 
-  // What the map draws: what was found, words and meaning alike, held until the meaning is in, so the
-  // picture changes once; else the thing it was opened on; else every note.
+  // What the map draws: what was found, words and meaning alike, held until both are in, so the picture
+  // changes once for a search and never again by itself; else the thing it was opened on; else every note.
   const title = [trimmed, ...read.tags.map((x) => `#${x.tag}`), ...tagFilters.map((x) => `#${x}`), read.date?.raw].filter(Boolean).join(" · ");
-  const ids = looking && results && !meaningDue ? [...results, ...meaning].map((r) => r.note.id).join(",") : null;
-  const [drawn, setDrawn] = useState<{ ids: string; title: string } | null>(null);
-  if (ids !== null && (drawn?.ids !== ids || drawn.title !== title)) setDrawn({ ids, title });
-  const found = looking ? drawn && { ids: drawn.ids.split(",").filter(Boolean), title: drawn.title || t("mapFound") } : on && around.data ? { ids: around.data.notes, title: around.data.title } : null;
+  const ids = looking && results && !due && !meaningDue ? [...results, ...meaning].map((r) => r.note.id) : null;
+  // One tag and nothing else is drawn as that tag, in the middle.
+  const askedTags = narrowed.tags ?? [];
+  const oneTag = askedTags.length === 1 && trimmed.length < 2 && !read.date && !kindFilters.length && !from && !language && !actionsOnly && !where && everyTag.includes(askedTags[0]) ? askedTags[0] : null;
+  const basis = on ? around.data : undefined;
+  const wanted: (MapStart & { key: string }) | null = looking
+    ? ids && (oneTag ? { key: `tag:${oneTag}`, set: { live: [oneTag], struck: [] } } : { key: JSON.stringify([trimmed, narrowed]), found: { ids, title: title || t("mapFound") } })
+    : on
+      ? basis ? { key: `on:${on}`, found: { ids: basis.notes, title: basis.title } } : null
+      : onDevice && !restoring ? { key: JSON.stringify([set, note]), set, note } : null;
+  // What is on screen stays until the next picture is whole; off the map it follows the list.
+  const [drawn, setDrawn] = useState(wanted);
+  const next = nextDrawn(drawn, wanted, map);
+  if (next !== drawn) setDrawn(next);
+
+  // Think on what the map shows.
+  const mapThink = drawn?.found
+    ? thinkHref({ pick: pickOf({ notes: drawn.found.ids }) ?? undefined, alone: true })
+    : thinkHref({ tags: drawn?.set?.live, struck: drawn?.set?.struck, alone: Boolean(drawn?.set?.live.length || drawn?.set?.struck.length), note: drawn?.note ?? undefined });
 
   const pills = (
     <>
@@ -270,10 +317,23 @@ export function SearchPane() {
 
   return (
     <div className={`mx-auto p-4 md:p-6 ${map ? "max-w-[1600px]" : "max-w-2xl"}`}>
-      {/* On a wide screen the sidebar's box is this box; one is enough. */}
-      <div className="mb-3 flex gap-2 md:hidden">
+      <div className="mb-3 flex gap-2">
         <Input type="search" data-tip={t("tipSearchBox")} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("searchPlaceholder")} />
       </div>
+      {tags.length > 0 && (
+        <div className="mb-3 flex flex-wrap gap-1">
+          {tags.map((tag) => (
+            <Chip key={tag} on={tagFilters.includes(tag) || typedTag(tag) !== undefined} tip={t("tipSearchTag")} onClick={() => tapTag(tag)}>
+              #{tag}
+            </Chip>
+          ))}
+          {matching.length > TAGS_SHOWN && (
+            <Button size="sm" variant="secondary" aria-expanded={allTags} tip={t("tipSearchTagsAll")} onClick={() => setAllTags(!allTags)}>
+              {allTags ? t("searchTagsFewer") : t("searchTagsAll", { n: matching.length })}
+            </Button>
+          )}
+        </div>
+      )}
 
       <SwitchesNotice kind="hidden" />
       <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
@@ -292,6 +352,11 @@ export function SearchPane() {
             things={[...results, ...meaning].slice(0, ITEMS.atOnce).map((r) => ({ ref: `note:${r.note.id}` }))}
             label={t("addFound", { n: Math.min(ITEMS.atOnce, results.length + meaning.length) })}
           />
+        )}
+        {map && !(drawn?.found && drawn.found.ids.length === 0) && (
+          <Link href={mapThink} data-tip={t("tipMapThink")} className={buttonClass("secondary", "sm")}>
+            {t("mapThink")}
+          </Link>
         )}
       </div>
       <Reveal open={showFilters}>
@@ -317,30 +382,14 @@ export function SearchPane() {
           </select>
         </div>
         <KindPicker chosen={kindFilters} onChange={setKindFilters} />
-        {tags.length > 0 && (
-          <div className="mb-4 flex flex-wrap gap-1">
-            {tags.map((tag) => (
-              <Chip
-                key={tag}
-                on={tagFilters.includes(tag)}
-                tip={t("tipSearchTag")}
-                onClick={() =>
-                  setTagFilters((prev) => (prev.includes(tag) ? prev.filter((x) => x !== tag) : [...prev, tag]))
-                }
-              >
-                #{tag}
-              </Chip>
-            ))}
-          </div>
-        )}
       </Reveal>
 
       {on && around.error ? <Notice className="mb-4">{t("mapGone")}</Notice> : null}
       {map ? (
-        looking && found && found.ids.length === 0 ? (
+        drawn?.found && drawn.found.ids.length === 0 ? (
           <div className="py-8 text-center text-muted-foreground">{t("searchNoResults")}</div>
-        ) : onDevice && !restoring && (looking || on ? found : true) ? (
-          <WebView set={set} note={looking ? null : note} found={found} />
+        ) : drawn ? (
+          <WebView set={drawn.set} note={drawn.note} found={drawn.found} />
         ) : null
       ) : (
         list
