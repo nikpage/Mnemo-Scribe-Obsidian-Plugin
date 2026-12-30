@@ -23,7 +23,7 @@ export function clicked<E extends { defaultPrevented: boolean; preventDefault():
  */
 export function follow(shell: Shell, href: string): void {
   if (/^\/(search|think)(\?|$)/.test(href)) return shell.go(href);
-  if (/^\/(settings|develop|organise|think|subject)(\/|\?|$)/.test(href)) return shell.away(href);
+  if (/^\/(settings|develop|organise|think|subjects?)(\/|\?|$)/.test(href)) return shell.away(href);
   void idOf(href).then((id) => id && shell.open(id));
 }
 
@@ -41,13 +41,14 @@ async function idOf(href: string): Promise<string | null> {
  * that note in this app; Settings and Develop,
  * which the panel has not, open in the browser.
  */
-export default function Link({ href, className, children, ...rest }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; "data-tip"?: string }) {
+export default function Link({ href, className, children, ...rest }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; "data-tip"?: string; "data-note"?: string }) {
   const shell = useNotes();
   return (
     <a
       href="#"
       className={className}
       data-tip={rest["data-tip"]}
+      data-note={rest["data-note"]}
       onClick={(event) => clicked(event, rest.onClick, () => follow(shell, href))}
     >
       {children}

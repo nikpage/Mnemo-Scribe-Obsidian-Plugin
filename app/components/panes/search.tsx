@@ -13,6 +13,7 @@ import { type SearchResult, useSearch } from "@/hooks/use-search";
 import { useApi } from "@/lib/api";
 import type { FactHit } from "@/lib/note/fact-line";
 import { noteName, normalizeTags } from "@/lib/note/filing";
+import { NoteLink } from "@/components/note-link";
 import { NoteRow } from "@/components/note-row";
 import { BrainHits } from "@/components/what-next";
 import { NoteShortcuts } from "@/components/note-shortcuts";
@@ -265,14 +266,14 @@ export function SearchPane() {
           <ul className="space-y-1 text-sm">
             {shownFacts.map((fact) => (
               <li key={fact.id}>
-                <Link href={`/transcript/${fact.recordingId}`} className="hover:underline">
+                <NoteLink note={{ id: fact.recordingId, path: fact.notePath }} className="hover:underline">
                   <span className="font-medium">{fact.subject}</span>
                   <span className="text-muted-foreground">
                     {": "}
                     {factMeta(fact, lang)}
                   </span>
                   {fact.valueText}
-                </Link>
+                </NoteLink>
               </li>
             ))}
           </ul>

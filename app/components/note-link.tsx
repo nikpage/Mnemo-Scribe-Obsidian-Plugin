@@ -25,7 +25,8 @@ export function useNotesPageHere(): void {
  * from the address and what is already in hand, so nothing waits on the
  * server. Elsewhere the click navigates there. A click meant for a new tab and a note with no name yet (its own
  * route) go the ordinary way. `hash` is a part of the note to land on, which
- * the note screen finds by itself on arriving.
+ * the note screen finds by itself on arriving. Its hover is the note's summary
+ * (`lib/tooltip.ts`); `tip` stands in for a note that has none.
  */
 export function NoteLink({
   note,
@@ -46,6 +47,7 @@ export function NoteLink({
       {...rest}
       href={to}
       data-tip={tip}
+      data-note={note.id}
       onMouseEnter={() => preloadNote(note.id, note.path)}
       onTouchStart={() => preloadNote(note.id, note.path)}
       onClick={(e) => {

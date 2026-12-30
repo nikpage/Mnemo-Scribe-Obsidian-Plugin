@@ -797,7 +797,11 @@ function WalkPanel({ startKey, foundTitle, struck: struckTags }: { startKey: str
           </NoteLink>
         )}
         {!multi && centre.kind === "tag" && centre.meaning && <p className="w-full text-sm text-muted-foreground">{centre.meaning}</p>}
-        {centre.kind === "note" && summaryOf(centre) && <p className="w-full text-sm text-muted-foreground">{summaryOf(centre)}</p>}
+        {centre.kind === "note" && summaryOf(centre) && (
+          <NoteLink note={centre.note} className="w-full text-sm text-muted-foreground">
+            {summaryOf(centre)}
+          </NoteLink>
+        )}
       </div>
       {brainBar}
       {foundCount > drawnFound && <p className="mb-2 text-sm text-muted-foreground">{t("mapShows", { shown: drawnFound, n: foundCount })}</p>}
@@ -886,7 +890,11 @@ function NoteCard({ node, summary, share, words, lang, t }: { node: Extract<Walk
         {formatDateShort(node.at, lang)}
         {node.tags.length > 0 && ` · ${node.tags.map((tag) => `#${tag}`).join(" ")}`}
       </p>
-      {summary && <p className="mb-2 text-muted-foreground">{summary}</p>}
+      {summary && (
+        <NoteLink note={node.note} className="mb-2 block text-muted-foreground">
+          {summary}
+        </NoteLink>
+      )}
       <NoteLink note={node.note} className="mt-2 block rounded-2xl border border-border p-3 text-center font-medium hover:underline">
         {t("walkOpen")}
       </NoteLink>
@@ -937,6 +945,12 @@ function Connections({ node, walk, t }: { node: WalkNode; walk: Walk; t: T }) {
   );
 }
 
+const noteNamed = (note: { id: string; title: string; path?: string | null }) => (
+  <NoteLink note={note} className="font-medium hover:underline">
+    {note.title}
+  </NoteLink>
+);
+
 /** Why one line is there, in words about the notes. */
 function EdgeCard({ edge, walk, t }: { edge: WalkEdge; walk: Walk; t: T }) {
   const node = (id: string) => walk.nodes.find((n) => n.id === id);
@@ -948,14 +962,14 @@ function EdgeCard({ edge, walk, t }: { edge: WalkEdge; walk: Walk; t: T }) {
   if (edge.kind === "link") {
     return (
       <p>
-        <span className="font-medium">{a.note.title}</span> {t(PHRASE[edge.type ?? "revisits"].to)} <span className="font-medium">{b.note.title}</span>
+        {noteNamed(a.note)} {t(PHRASE[edge.type ?? "revisits"].to)} {noteNamed(b.note)}
         {edge.why && <span className="block text-muted-foreground">{edge.why}</span>}
       </p>
     );
   }
   return (
     <p>
-      <span className="font-medium">{a.note.title}</span> · <span className="font-medium">{b.note.title}</span>
+      {noteNamed(a.note)} · {noteNamed(b.note)}
       <span className="block text-muted-foreground">{edge.kind === "subject" ? t("webSubject", { subject: edge.name ?? "" }) : t("webTheme", { theme: edge.name ?? "" })}</span>
     </p>
   );

@@ -1,5 +1,7 @@
 // [utils]
 
+import { noteSummary } from "@/lib/note/summary";
+
 /**
  * Tooltips for every control, from one attribute: `data-tip="what it does
  * and when to use it"`. One floating box per document, so a Button, a link,
@@ -8,12 +10,22 @@
  *
  * Mouse: after a short pause on the element. Keyboard: at once on focus.
  * Touch: a long press (a tap still just acts). Escape, scrolling and leaving
- * all put it away. No dependency, no stylesheet: it carries its own look,
- * a dark box that reads on any theme.
+ * all put it away. No stylesheet: it carries its own look, a dark box that
+ * reads on any theme.
+ *
+ * What names a note carries `data-note="<id>"` (`<NoteLink>` writes it): the
+ * same box shows that note's summary, and a click in it opens the note, as a
+ * click on the name does. It stays while the pointer crosses to it and rests on
+ * it. A mark with no words of its own keeps them above the summary (`data-lead`);
+ * a name whose click does something else says where its note is (`data-note-href`,
+ * opened in a new tab). A note with no summary shows its `data-tip`, or nothing.
+ * A long press shows the `data-tip` alone.
  */
 
-const SELECTOR = "[data-tip]";
+const SELECTOR = "[data-tip],[data-note]";
 const HOVER_MS = 350;
+/** How long a summary waits for the pointer to cross to it. */
+const CROSS_MS = 300;
 const PRESS_MS = 500;
 const TOUCH_SHOW_MS = 4000;
 const TOUCH_GHOST_MS = 1000;
@@ -21,6 +33,8 @@ const GAP = 8;
 /** How far below the pointer's point the arrow or hand reaches. */
 const CURSOR = 24;
 const MAX_WIDTH = 280;
+const NOTE_WIDTH = 340;
+const NOTE_HEIGHT = 260;
 
 export interface TipRect { left: number; top: number; width: number; height: number }
 export interface TipSize { width: number; height: number }
@@ -104,9 +118,15 @@ function setUp(doc: Document, win: Window & typeof globalThis): () => void {
     "background:#1f2328", "color:#fff", "font:12px/1.4 system-ui,sans-serif",
     "box-shadow:0 4px 14px rgba(0,0,0,.25)", "opacity:0", "left:0", "top:0",
     "transition:opacity .12s", "white-space:normal", "overflow-wrap:anywhere",
+    `max-height:${NOTE_HEIGHT}px`, "overflow-y:auto",
   ].join(";");
 
+  /** What the box is about, while it shows. */
   let current: HTMLElement | null = null;
+  /** What the pointer or the keyboard is on: an answer for anything else is dropped. */
+  let wanted: HTMLElement | null = null;
+  /** Whether the box shows a note's summary, which can be pointed at and pressed. */
+  let card = false;
   let hoverTimer: number | undefined;
   let pressTimer: number | undefined;
   let hideTimer: number | undefined;
@@ -117,13 +137,29 @@ function setUp(doc: Document, win: Window & typeof globalThis): () => void {
   const target = (node: EventTarget | null): HTMLElement | null =>
     node instanceof win.Element ? ((node.closest(SELECTOR) as HTMLElement | null) ?? null) : null;
 
-  const show = (el: HTMLElement, at: { x: number; y: number } | null = null) => {
-    const text = el.getAttribute("data-tip");
-    if (!text) return;
+  const show = async (el: HTMLElement, mouse = false) => {
     win.clearTimeout(hoverTimer);
+    wanted = el;
+    const note = el.getAttribute("data-note");
+    const summary = note ? await noteSummary(note) : null;
+    if (wanted !== el) return; // the pointer went on while it was read
+    const text = summary ? [el.getAttribute("data-lead"), summary].filter(Boolean).join("\n") : el.getAttribute("data-tip");
+    if (!text) return;
+    draw(el, text, Boolean(summary), mouse ? pointer : null);
+  };
+
+  const draw = (el: HTMLElement, text: string, isNote: boolean, at: { x: number; y: number } | null) => {
     win.clearTimeout(hideTimer);
+    current?.removeAttribute("aria-describedby");
     if (!box.isConnected) doc.body.appendChild(box);
+    card = isNote;
+    box.style.maxWidth = `${isNote ? NOTE_WIDTH : MAX_WIDTH}px`;
+    box.style.whiteSpace = isNote ? "pre-line" : "normal";
+    box.style.pointerEvents = isNote ? "auto" : "none";
+    box.style.cursor = isNote ? "pointer" : "";
+    box.style.left = box.style.top = "0px"; // measured at its full width, not squeezed by where it last stood
     box.textContent = text;
+    box.scrollTop = 0;
     current = el;
     el.setAttribute("aria-describedby", box.id);
     const r = el.getBoundingClientRect();
@@ -139,51 +175,107 @@ function setUp(doc: Document, win: Window & typeof globalThis): () => void {
     box.style.opacity = "1";
   };
 
+  const putAway = () => {
+    win.clearTimeout(hideTimer);
+    box.style.opacity = "0";
+    box.style.pointerEvents = "none";
+    current?.removeAttribute("aria-describedby");
+    current = null;
+    card = false;
+  };
+
   const hide = () => {
     win.clearTimeout(hoverTimer);
     win.clearTimeout(pressTimer);
+    wanted = null;
+    putAway();
+  };
+
+  /** The pointer left the name or its summary: a summary waits for it to cross to the other. */
+  const leave = () => {
+    if (!card) return hide();
+    win.clearTimeout(hoverTimer);
     win.clearTimeout(hideTimer);
-    box.style.opacity = "0";
-    current?.removeAttribute("aria-describedby");
-    current = null;
+    wanted = null;
+    hideTimer = win.setTimeout(putAway, CROSS_MS);
+  };
+
+  const inBox = (node: EventTarget | null) => node === box || (node instanceof win.Element && box.contains(node));
+
+  // A press in a summary is a press on the note's name, with the same keys held.
+  // It is kept from the page: a panel open beside it would close on it.
+  box.onpointerdown = (e) => e.stopPropagation();
+  box.onmousedown = (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+  };
+  box.onclick = (e) => {
+    const el = card ? current : null;
+    if (!el) return;
+    e.stopPropagation();
+    hide();
+    const href = el.getAttribute("data-note-href");
+    if (href) win.open(href, "_blank", "noopener");
+    else el.dispatchEvent(new win.MouseEvent("click", { bubbles: true, cancelable: true, view: win, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey }));
   };
 
   on("mouseover", (e) => {
     if (Date.now() - lastTouch < TOUCH_GHOST_MS) return; // emulated by a tap
-    const el = target(e.target);
-    if (!el || el === current) return;
-    hide();
+    const el = inBox(e.target) ? current : target(e.target);
+    if (!el) return;
+    if (el === current) {
+      // Back on the name, or across to its summary: it stays, and nothing passed on the way opens.
+      win.clearTimeout(hoverTimer);
+      win.clearTimeout(hideTimer);
+      wanted = el;
+      return;
+    }
+    if (el === wanted) return;
+    // A summary on its way out is left to go by itself, so a row crossed on the way to it does not close it.
+    if (card) win.clearTimeout(hoverTimer);
+    else hide();
     pointer = { x: e.clientX, y: e.clientY };
-    hoverTimer = win.setTimeout(() => show(el, pointer), HOVER_MS);
+    wanted = el;
+    const note = el.getAttribute("data-note");
+    if (note) void noteSummary(note); // read during the pause
+    hoverTimer = win.setTimeout(() => void show(el, true), HOVER_MS);
   });
   // The mouse may move on during the pause; the box hangs where it ends up.
   on("mousemove", (e) => {
     if (pointer) pointer = { x: e.clientX, y: e.clientY };
   });
   on("mouseout", (e) => {
+    if (inBox(e.target)) {
+      if (!inBox(e.relatedTarget)) leave();
+      return;
+    }
     const el = target(e.target);
-    if (el && !el.contains(e.relatedTarget as Node | null)) hide();
+    if (el && !el.contains(e.relatedTarget as Node | null)) leave();
   });
   on("focusin", (e) => {
     const el = target(e.target);
-    if (el && el.matches(":focus-visible")) show(el);
+    if (el && el.matches(":focus-visible")) void show(el);
   });
   on("focusout", hide);
   on("keydown", (e) => {
     if (e.key === "Escape") hide();
   });
-  on("scroll", hide, true);
+  on("scroll", (e) => {
+    if (!inBox(e.target)) hide();
+  }, true);
   on("mousedown", hide);
 
   on("touchstart", (e) => {
     lastTouch = Date.now();
     pressed = false;
     const el = target(e.target);
-    if (!el) return;
+    const tip = el?.getAttribute("data-tip");
+    if (!el || !tip) return;
     win.clearTimeout(pressTimer);
     pressTimer = win.setTimeout(() => {
       pressed = true;
-      show(el);
+      hide();
+      draw(el, tip, false, null);
       hideTimer = win.setTimeout(hide, TOUCH_SHOW_MS);
     }, PRESS_MS);
   }, { passive: true });

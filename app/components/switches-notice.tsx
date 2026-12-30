@@ -8,9 +8,9 @@ import { useCounts } from "@/hooks/use-notes-page";
 import { SWITCHES_PAGE } from "@/lib/note/switches";
 
 /**
- * One line on a screen a tag's or client's saved switch is narrowing: how many
+ * One line on a screen a client's saved switch is narrowing: how many
  * notes are out of sight (`hidden`), or out of the Brain (`kept`), and the way
- * to Tags. Nothing when no switch narrows it. Read from the sidebar's own numbers, so it
+ * to the clients. Nothing when no switch narrows it. Read from the sidebar's own numbers, so it
  * costs no request of its own.
  */
 export function SwitchesNotice({ kind, aside = 0, link = true }: { kind: "hidden" | "kept"; aside?: number; link?: boolean }) {

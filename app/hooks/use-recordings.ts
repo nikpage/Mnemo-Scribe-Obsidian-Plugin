@@ -29,7 +29,7 @@ export interface Recording {
   shelf: Shelf;
   /** The client or site this note is about, when it is about one. */
   subject_id: string | null;
-  /** A tag or client hides it (`lib/note/switches.ts`): on no list. */
+  /** Its client hides it (`lib/note/switches.ts`): on no list. */
   hidden?: boolean;
   /** In a tag view: a tag it was opened by reaches it only through fiction (`onlyInFiction()`). */
   in_fiction?: boolean;

@@ -107,7 +107,7 @@ export async function openQuestions(admin: Admin, userId: string): Promise<(Sugg
 }
 
 /** New tags the person turned down, newest first, each with its notes' titles: restorable. */
-export async function turnedDown(admin: Admin, userId: string): Promise<(Pick<Suggestion, "id" | "kind" | "tag" | "target" | "meaning"> & { notes: string[] })[]> {
+export async function turnedDown(admin: Admin, userId: string): Promise<(Pick<Suggestion, "id" | "kind" | "tag" | "target" | "meaning"> & { notes: { id: string; title: string }[] })[]> {
   const { data } = await admin
     .from("tag_suggestions")
     .select("id, kind, tag, target, meaning, notes")
@@ -121,7 +121,7 @@ export async function turnedDown(admin: Admin, userId: string): Promise<(Pick<Su
   const ids = [...new Set(rows.flatMap((s) => s.notes.map((n) => n.id)))];
   const { data: notes } = ids.length ? await admin.from("recordings").select("id, label").eq("user_id", userId).in("id", ids) : { data: [] };
   const title = new Map((notes || []).map((n: { id: string; label: string }) => [n.id, n.label]));
-  return rows.map((s) => ({ ...s, notes: s.notes.flatMap((n) => (title.has(n.id) ? [title.get(n.id)!] : [])) }));
+  return rows.map((s) => ({ ...s, notes: s.notes.flatMap((n) => (title.has(n.id) ? [{ id: n.id, title: title.get(n.id)! }] : [])) }));
 }
 
 /**
@@ -296,15 +296,10 @@ export async function decide(admin: Admin, userId: string, id: string, keep: boo
     } else if (s.kind === "merge") {
       if (!target || target === s.tag) return false;
       await rememberTags(admin, userId, [target], true);
-      const [{ data: into }, { data: from }] = await Promise.all([
-        admin.from("tag_vocabulary").select("aliases, hidden, brain_off").eq("user_id", userId).eq("name", target).maybeSingle(),
-        admin.from("tag_vocabulary").select("hidden, brain_off").eq("user_id", userId).eq("name", s.tag).maybeSingle(),
-      ]);
-      // A switch on the merged tag stays on for its notes, set before they move (`lib/note/switches.ts`).
-      const switches = { hidden: into?.hidden === true || from?.hidden === true, brain_off: into?.brain_off === true || from?.brain_off === true };
+      const { data: into } = await admin.from("tag_vocabulary").select("aliases").eq("user_id", userId).eq("name", target).maybeSingle();
       await admin
         .from("tag_vocabulary")
-        .update({ aliases: normalizeTags([...((into?.aliases as string[]) || []), s.tag]), ...switches, updated_at: now })
+        .update({ aliases: normalizeTags([...((into?.aliases as string[]) || []), s.tag]), updated_at: now })
         .eq("user_id", userId)
         .eq("name", target);
       for (const noteId of await carrying(admin, userId, s.tag)) {

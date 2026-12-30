@@ -110,7 +110,7 @@ export function HomeDashboard({ links = true }: { links?: boolean }) {
 
   const noteOf = (todo: Todo) => ({ id: todo.noteId, path: todo.title.replace(/\.md$/i, "") });
   const titled = (todo: Todo) => (
-    <NoteLink note={noteOf(todo)} data-tip={t("tipTodoFrom")} className="text-xs text-muted-foreground hover:underline">
+    <NoteLink note={noteOf(todo)} tip={t("tipTodoFrom")} className="text-xs text-muted-foreground hover:underline">
       {todo.title}
     </NoteLink>
   );
@@ -224,7 +224,7 @@ export function HomeDashboard({ links = true }: { links?: boolean }) {
                 <NoteLink
                   note={noteOf(todo)}
                   hash={todo.source?.line != null ? `line-${todo.source.line}` : undefined}
-                  data-tip={t("tipTodoFrom")}
+                  tip={t("tipTodoFrom")}
                   className="min-w-0 flex-1"
                 >
                   <span className="block font-medium">{todo.text}</span>

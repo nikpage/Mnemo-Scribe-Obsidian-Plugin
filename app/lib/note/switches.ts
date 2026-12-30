@@ -3,16 +3,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 /**
- * A tag's or client's two switches (`tag_vocabulary`, `subjects`, `089`),
+ * A client's two switches (`subjects`, `089`; tags lost theirs in `093`),
  * saved, the same on every device:
  *
  * - `hidden`: its notes leave every list, search, Home and the Web
  *   (`recordings.hidden`);
  * - `brain_off`: no Brain call reads its notes (`recordings.brain_off`).
  *
- * A note is out wherever any of its tags or its client puts it out. The
- * database works both columns out itself, on a note's tags or client changing
- * and on a switch changing; the app only reads them.
+ * A note is out where its client puts it out. The database works both columns
+ * out itself, on a note's client changing and on a switch changing; the app
+ * only reads them.
  *
  * A Brain output follows the notes it drew on (`outputOut()`): out of sight
  * when it shows a hidden note, set aside when it read an excluded one.
@@ -21,25 +21,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = SupabaseClient<any, any, any>;
 
-export type Switches = { hidden: boolean; brainOff: boolean };
-
 /** The column that keeps a note out of what the person sees. */
 export const HIDDEN = "hidden";
 /** The column that keeps a note out of every Brain call. */
 export const BRAIN_OFF = "brain_off";
-
-/**
- * A note's two switches from its tags' and its client's, by tag name and
- * client id: the same rule the database keeps (`note_switches`).
- */
-export function flagsOf(
-  tags: Record<string, Switches>,
-  clients: Record<string, Switches>,
-  note: { tags?: string[] | null; subjectId?: string | null }
-): Switches {
-  const on = [...(note.tags || []).map((tag) => tags[tag]), note.subjectId ? clients[note.subjectId] : undefined].filter((s): s is Switches => !!s);
-  return { hidden: on.some((s) => s.hidden), brainOff: on.some((s) => s.brainOff) };
-}
 
 /**
  * The ids of the caller's notes that are out: hidden, and kept out of the
@@ -79,5 +64,5 @@ export function outputOut(drew: Drew, out: { hidden: Set<string>; brainOff: Set<
   return false;
 }
 
-/** Where the switches are set: the lists' notice opens it. */
-export const SWITCHES_PAGE = "/organise";
+/** Where the switches are set, each on its client's page: the lists' notice opens it. */
+export const SWITCHES_PAGE = "/subjects";

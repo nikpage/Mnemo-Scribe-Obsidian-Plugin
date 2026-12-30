@@ -48,6 +48,9 @@ under each heading), **Search** (words and meaning, #tags and loose dates like "
 spring", as a list or a map), **This note** (its linked notes, key details and what
 next) and **Sync** (which folders sync, and import).
 
+Point at a note's name in the panel to see its summary; click the summary to open the
+note.
+
 Essays are developed in the browser: **Add to…** puts a note or a finding in one.
 
 Paid actions show their cost in credits on the button and are refused at
