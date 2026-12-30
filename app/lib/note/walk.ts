@@ -40,9 +40,12 @@ export type WalkNode =
 /** `under`: tag a hangs from the whole store's centre (`ALL_TAG`). `carries`: note a carries tag b. `link`: note a (later) to note b. `read`: Brain output a read note b (or a note under tag b). */
 export type WalkEdge = { id: string; a: string; b: string; kind: "under" | "carries" | "link" | "subject" | "theme" | "read"; type?: LinkType; why: string | null; name?: string };
 export type Walk = { centre: string; nodes: WalkNode[]; edges: WalkEdge[] };
-export type Centre = { tag: string } | { note: string };
+/** `found`: the notes a search found, hung from one centre in the order given. */
+export type Centre = { tag: string } | { note: string } | { found: string[] };
 /** The centre of the whole store: a tag name no one can type (tags are normalised), joined to every tag in use. */
 export const ALL_TAG = "∗ all notes";
+/** The centre of what a search found, as untypable. */
+export const FOUND_TAG = "∗ found";
 
 const tagId = (name: string) => `t:${name}`;
 const noteId = (id: string) => `n:${id}`;
@@ -56,6 +59,7 @@ const median = (dates: string[]): string => [...dates].sort()[Math.floor(dates.l
 
 /** The walk from a centre; null when the centre has no note in use. */
 export function buildWalk(input: WebInput, centre: Centre): Walk | null {
+  if ("found" in centre) return foundWalk(input, centre.found);
   // The whole store: every tag in use hangs from one centre, and so do notes with no tag.
   const all = "tag" in centre && centre.tag === ALL_TAG;
   const everyTag = all ? [...new Set(input.notes.flatMap((note) => note.tags || []))] : [];
@@ -174,6 +178,41 @@ export function buildWalk(input: WebInput, centre: Centre): Walk | null {
   }
 
   return capNotes({ centre: start, nodes: [...nodes.values()], edges }, NOTES_MAX);
+}
+
+/**
+ * What a search found as a walk: every note found one step from the centre, as
+ * many as a walk holds, and one step on the tags they carry. What joins the
+ * notes themselves is drawn as anywhere. Null when none of them is on the
+ * normal shelf, which is all the map draws.
+ */
+function foundWalk(input: WebInput, ids: string[]): Walk | null {
+  const byId = new Map(input.notes.map((n) => [n.id, n]));
+  const shown = ids.flatMap((id) => byId.get(id) ?? []).slice(0, NOTES_MAX);
+  if (!shown.length) return null;
+  const kept = new Set(shown.map((n) => n.id));
+  const uses = new Map<string, number>();
+  for (const n of shown) for (const tag of new Set(n.tags || [])) uses.set(tag, (uses.get(tag) ?? 0) + 1);
+  const tags = [...uses].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, RING_MAX[2]).map(([tag]) => tag);
+  // The lines between them are the walk's own: the same notes walked with nothing else in the store.
+  const among = shown.flatMap((n) => buildWalk({ ...input, notes: shown }, { note: n.id })?.edges.filter((e) => e.kind !== "carries") ?? []);
+  const carrying = (tag: string) => input.notes.filter((n) => (n.tags || []).includes(tag));
+  const centre = tagId(FOUND_TAG);
+  const nodes: WalkNode[] = [
+    { id: centre, kind: "tag", ring: 0, from: null, name: FOUND_TAG, count: ids.length, meaning: null, at: median(shown.map((n) => n.recorded_at)) },
+    ...shown.map((n): WalkNode => ({ id: noteId(n.id), kind: "note", ring: 1, from: centre, note: refOf(n), at: n.recorded_at, tags: n.tags || [], summary: null })),
+    ...tags.map((tag): WalkNode => {
+      const held = carrying(tag);
+      return { id: tagId(tag), kind: "tag", ring: 2, from: noteId(shown.find((n) => (n.tags || []).includes(tag))!.id), name: tag, count: held.length, meaning: input.rows.find((r) => r.name === tag)?.meaning ?? null, at: median(held.map((n) => n.recorded_at)) };
+    }),
+  ];
+  const edges = new Map<string, WalkEdge>();
+  for (const n of shown) {
+    edges.set(`f:${n.id}`, { id: `f:${n.id}`, a: noteId(n.id), b: centre, kind: "under", why: null });
+    for (const tag of tags) if ((n.tags || []).includes(tag)) edges.set(`c:${n.id}\n${tag}`, { id: `c:${n.id}\n${tag}`, a: noteId(n.id), b: tagId(tag), kind: "carries", why: null });
+  }
+  for (const e of among) if (kept.has(e.a.slice(2)) && kept.has(e.b.slice(2))) edges.set(e.id, e);
+  return { centre, nodes, edges: [...edges.values()] };
 }
 
 /**

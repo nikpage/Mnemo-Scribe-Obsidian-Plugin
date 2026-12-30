@@ -1,7 +1,7 @@
 // [utils]
 
-import { createContext, useCallback, useContext, useRef, useState } from "react";
-import { Coins } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { Coins, MoreHorizontal } from "lucide-react";
 import { useLang } from "@/hooks/use-lang";
 
 /**
@@ -163,6 +163,64 @@ export function Reveal({ open, children, onClosed }: { open: boolean; children: 
       onAnimationEnd={done}
     >
       <div>{children}</div>
+    </div>
+  );
+}
+
+export type MenuItem = { label: string; tip: string; onSelect: () => void; danger?: boolean; disabled?: boolean };
+
+/** The "⋯" of a row: its actions in a list under the button, gone on a choice or a press elsewhere. */
+export function Menu({ label, items, text, tip }: { label: string; items: MenuItem[]; text?: string; tip?: string }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: Event) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+  return (
+    <span ref={box} className="scribe-menu">
+      <Button size="sm" aria-label={label} aria-haspopup="menu" aria-expanded={open} tip={tip} onClick={() => setOpen(!open)}>
+        {text ?? <MoreHorizontal aria-hidden />}
+      </Button>
+      {open && (
+        <span role="menu" className="scribe-menu-list">
+          {items.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              role="menuitem"
+              data-tip={item.tip}
+              disabled={item.disabled}
+              onClick={() => {
+                setOpen(false);
+                item.onSelect();
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** A panel over the foot of the screen; what is in it closes it (`close`). */
+export function Sheet({ title, onClosed, children }: { title: string; onClosed: () => void; children: React.ReactNode | ((close: () => void) => React.ReactNode) }) {
+  return (
+    <div className="scribe-confirm" role="dialog" aria-label={title} data-state="open">
+      <div>{typeof children === "function" ? children(onClosed) : children}</div>
     </div>
   );
 }

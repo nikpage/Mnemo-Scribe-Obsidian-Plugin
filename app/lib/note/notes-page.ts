@@ -6,6 +6,7 @@ import { decodeSegment, normalizePath, normalizeTags, splitPath } from "@/lib/no
 import { findNotes } from "@/lib/note/find";
 import { type Kind, type KindPassage, onlyInFiction, kindMatch, readKinds } from "@/lib/note/kinds";
 import { READ, SHELVES, type Shelf } from "@/lib/note/shelf";
+import { type SearchFilters, passes } from "@/lib/note/note-filter";
 import { HIDDEN } from "@/lib/note/switches";
 
 /**
@@ -285,21 +286,29 @@ export function tagsByUse(sets: TagSet[], max = 30): string[] {
     .map(([tag]) => tag);
 }
 
-type NameRow = { id: string; label: string; recorded_at: string; path: string; tags: string[]; status: string; hidden?: boolean };
+type NameRow = { id: string; label: string; recorded_at: string; path: string; tags: string[]; status: string; in_fiction?: boolean };
+type Row = NameRow & { hidden?: boolean; language?: string | null; actions?: unknown; journal?: boolean | null };
 
 /**
  * Notes whose name or tags match what was typed (`findNotes()`), on these
- * shelves: the first `limit`, and whether more match. A note a switch hides
- * never matches.
+ * shelves, that pass the filters: the first `limit`, how many match in all,
+ * and whether more do. With no words, every note the filters let through,
+ * newest first. A note a switch hides never matches.
  */
 export async function nameHits(
   admin: Db,
   userId: string,
   query: string,
   shelves: Shelf[],
-  limit: number
-): Promise<{ results: { note: NameRow; excerpt: string }[]; more: boolean }> {
-  const rows = await everyNote<NameRow>(admin, userId, "id, label, recorded_at, path, tags, status, hidden", shelves);
-  const found = findNotes(rows.filter((n) => !n.hidden), query);
-  return { results: found.slice(0, limit), more: found.length > limit };
+  limit: number,
+  filters: SearchFilters = { tags: [], from: null, to: null, language: null, withActions: false }
+): Promise<{ results: { note: NameRow; excerpt: string }[]; more: boolean; total: number }> {
+  const [rows, passages] = await Promise.all([
+    everyNote<Row>(admin, userId, "id, label, recorded_at, path, tags, status, hidden, language, actions:analysis->actionItems, journal:analysis->journal", shelves),
+    filters.kinds?.length ? passagesByNote(admin, userId, null) : new Map(),
+  ]);
+  const open = rows.filter((n) => n.status === "done" && !n.hidden && passes({ ...n, todo: Array.isArray(n.actions) && n.actions.length > 0, journal: n.journal === true }, filters, passages.get(n.id)));
+  const plain = open.map(({ id, label, recorded_at, path, tags, status }): NameRow => ({ id, label, recorded_at, path, tags, status }));
+  const found = findNotes(plain, query);
+  return { results: found.slice(0, limit), more: found.length > limit, total: found.length };
 }

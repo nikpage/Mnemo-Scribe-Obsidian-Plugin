@@ -8,12 +8,10 @@ import type { Host, Shown } from "./host";
 import { type Key, type Lang, type Vars, t as say } from "./strings";
 import { addStyle } from "./style";
 import { installTips, tipOf } from "@/lib/tooltip";
-import { type BrainStart, OPEN_BRAIN } from "@/components/home-dashboard";
-import type { AskStart } from "@/components/what-next";
 
 /**
- * Scribe beside the notes, the same in every app that holds them. Brain,
- * Search, Web and This note are the app's own screens (`../app/screens.tsx`), so
+ * Scribe beside the notes, the same in every app that holds them. Think,
+ * Search with its map and This note are the app's own screens (`../app/screens.tsx`), so
  * they change when the app's do; Sync is the plugins' own.
  *
  * Reading back what Scribe already wrote is free. A paid press carries its
@@ -22,10 +20,10 @@ import type { AskStart } from "@/components/what-next";
  * app's never-pay-twice rules hold.
  */
 
-const TABS = ["home", "brain", "search", "web", "note", "sync"] as const;
+const TABS = ["home", "brain", "search", "note", "sync"] as const;
 type Tab = (typeof TABS)[number];
-const TAB_TIP: Record<Tab, Key> = { home: "tipTabHome", brain: "tipBrain", search: "tipTabSearch", web: "tipWeb", note: "tipTabNote", sync: "tipTabSync" };
-const TAB_LABEL: Record<Tab, Key> = { home: "tabHome", brain: "brainTitle", search: "tabSearch", web: "tabWeb", note: "tabNote", sync: "tabSync" };
+const TAB_TIP: Record<Tab, Key> = { home: "tipTabHome", brain: "tipBrain", search: "tipTabSearch", note: "tipTabNote", sync: "tipTabSync" };
+const TAB_LABEL: Record<Tab, Key> = { home: "tabHome", brain: "brainTitle", search: "tabSearch", note: "tabNote", sync: "tabSync" };
 
 type Rates = Billing & { rates: { operation: string; credits: number | string; per: number | string }[] };
 
@@ -103,8 +101,6 @@ export class Panel {
     this.tabs = el("div", root, { cls: "scribe-tabs", attrs: { role: "tablist" } });
     this.status = el("span", root, { cls: "scribe-status" });
     this.body = el("div", root);
-    // Search's Ask: the Brain tab opens on the question typed.
-    root.addEventListener(OPEN_BRAIN, (event) => void this.show("brain", (event as CustomEvent<BrainStart | undefined>).detail?.ask));
   }
 
   private t(key: Key, vars?: Vars) {
@@ -192,7 +188,7 @@ export class Panel {
     }
   }
 
-  async show(tab: Tab, ask?: AskStart) {
+  async show(tab: Tab, at?: string) {
     this.tab = tab;
     this.drawTabs();
     const api = this.host.api();
@@ -221,7 +217,7 @@ export class Panel {
     this.unmount = null;
     this.body.replaceChildren(next);
     if (screen && api)
-      this.unmount = mountScreen(next, screen, { noteId: this.shown?.scribeId ?? null, ask, open: (id) => this.host.open(id), away: (path) => this.host.link(api.url(path)) });
+      this.unmount = mountScreen(next, screen, { noteId: this.shown?.scribeId ?? null, at, go: (href) => void this.show(href.startsWith("/think") ? "brain" : "search", href), open: (id) => this.host.open(id), away: (path) => this.host.link(api.url(path)) });
   }
 
   // — Connect ——————————————————————————————————————————————————

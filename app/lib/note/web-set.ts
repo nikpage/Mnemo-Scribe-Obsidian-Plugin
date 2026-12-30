@@ -1,10 +1,11 @@
 // [Librarian]
 
 import { normalizeTags } from "@/lib/note/filing";
+import { moveTo } from "@/lib/note/in-place";
 
 /**
- * The set of tags a person defines in the Web and hands to the Brain, spelled
- * in the address: `/web?set=food,shoes&off=history`. `set` are the tags in
+ * The set of tags the map starts from and hands to Think, spelled in the
+ * address: `/search?view=map&set=food,shoes&off=history`. `set` are the tags in
  * play, `off` the ones struck through (kept in view, read as nothing). One
  * spelling per set: tags normalised and sorted, a tag in both is struck.
  */
@@ -37,10 +38,16 @@ export function toggleInSet(s: WebSet, tag: string): WebSet {
     : { live: [...s.live, tag], struck: s.struck };
 }
 
-/** Where the Web opens for a set; an emptied set is `?set=`, not a bare address, which would bring the remembered set back. */
+/** Search with its map showing. */
+export const MAP = "/search?view=map";
+
+/** The map centred on a note, or on the notes a thing rests on (`lib/note/ref.ts`): "Show on map". */
+export const refMapHref = (ref: string): string =>
+  ref.startsWith("note:") ? `${MAP}&note=${encodeURIComponent(ref.slice(5))}` : ref.startsWith("tag:") ? webSetHref({ live: [ref.slice(4)], struck: [] }) : `${MAP}&on=${encodeURIComponent(ref)}`;
+
+/** Where the map opens for a set; an emptied set is `set=`, not a bare address, which would bring the remembered set back. */
 export function webSetHref(s: WebSet): string {
-  const q = webSetQuery(s);
-  return `/web?${q || "set="}`;
+  return `${MAP}&${webSetQuery(s) || "set="}`;
 }
 
 const KEPT = "scribe-web-set";
@@ -64,7 +71,7 @@ export function rememberWebSet(query: string): void {
 }
 
 /**
- * A set chosen in the Web, changed where it is: the address moves and the page redraws from it (Next keeps
+ * A set chosen on the map, changed where it is: the address moves and the page redraws from it (Next keeps
  * `useSearchParams` in step with `history`), asking the server nothing. Followed as a link, every new set was
  * an address never seen before, fetched from the server for seconds before the picture moved. A click with a
  * key held (a new tab, a new window) stays a link.
@@ -72,5 +79,5 @@ export function rememberWebSet(query: string): void {
 export function goInPlace(ev: { preventDefault(): void; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; button: number }, href: string): void {
   if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
   ev.preventDefault();
-  window.history.pushState(null, "", href);
+  moveTo(href);
 }

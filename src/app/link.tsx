@@ -18,10 +18,12 @@ export function clicked<E extends { defaultPrevented: boolean; preventDefault():
 /**
  * Where an app address leads here. The app links a note by its path
  * (`noteHref()`) or as `/transcript/<id>`; a path is asked of the server, as
- * the app's notes page asks it, and opens the note it names.
+ * the app's notes page asks it, and opens the note it names. Search (its map
+ * too) and Think are tabs here; the app's other pages open in the browser.
  */
 export function follow(shell: Shell, href: string): void {
-  if (/^\/(settings|write)(\/|\?|$)/.test(href)) return shell.away(href);
+  if (/^\/(search|think)(\?|$)/.test(href)) return shell.go(href);
+  if (/^\/(settings|develop|organise|think|subject)(\/|\?|$)/.test(href)) return shell.away(href);
   void idOf(href).then((id) => id && shell.open(id));
 }
 
@@ -36,7 +38,7 @@ async function idOf(href: string): Promise<string | null> {
 
 /**
  * `next/link` as the plugins run the app's screens: a link to a note opens
- * that note in this app; Settings and Write,
+ * that note in this app; Settings and Develop,
  * which the panel has not, open in the browser.
  */
 export default function Link({ href, className, children, ...rest }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; "data-tip"?: string }) {

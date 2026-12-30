@@ -16,6 +16,7 @@
       "@/lib/http": ["./src/app/http.ts"],
       "@/lib/busy": ["./src/app/busy.ts"],
       "@/lib/note/open-note": ["./src/app/open-note.ts"],
+      "@/lib/note/in-place": ["./src/app/in-place.ts"],
       "next/link": ["./src/app/link.tsx"],
       "next/navigation": ["./src/app/navigation.ts"],
       "@/*": ["../src/*", "./app/*"]

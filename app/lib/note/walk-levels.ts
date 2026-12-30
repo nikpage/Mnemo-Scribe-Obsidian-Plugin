@@ -1,6 +1,6 @@
 // [Librarian]
 
-import { ALL_TAG, type Walk, type WalkEdge, type WalkNode } from "@/lib/note/walk";
+import { ALL_TAG, FOUND_TAG, type Walk, type WalkEdge, type WalkNode } from "@/lib/note/walk";
 
 /**
  * How the walk is told apart at a glance: three levels, each its own colour
@@ -53,11 +53,14 @@ export type Row = {
 export const isStruck = (n: WalkNode, struck: ReadonlySet<string>): boolean => n.kind === "tag" && struck.has(n.name);
 
 /** What the whole-store centre is called, in the person's language; set by the screen before it draws. */
-const everything = { label: "All notes" };
-export const setAllLabel = (label: string) => {
+const everything = { label: "All notes", found: "Found" };
+export const setAllLabel = (label: string, found = everything.found) => {
   everything.label = label;
+  everything.found = found;
 };
-export const nameOf = (n: WalkNode) => (n.kind === "tag" ? (n.name === ALL_TAG ? everything.label : `#${n.name}`) : n.kind === "brain" ? n.brain.title : n.note.title);
+/** A centre that stands for many notes, not a tag anyone has: never picked, walked to or added. */
+export const isMade = (n: WalkNode) => n.kind === "tag" && (n.name === ALL_TAG || n.name === FOUND_TAG);
+export const nameOf = (n: WalkNode) => (n.kind === "tag" ? (n.name === ALL_TAG ? everything.label : n.name === FOUND_TAG ? everything.found : `#${n.name}`) : n.kind === "brain" ? n.brain.title : n.note.title);
 /** Tags, then notes, then Brain outputs. */
 const RANK: Record<WalkNode["kind"], number> = { tag: 0, note: 1, brain: 2 };
 

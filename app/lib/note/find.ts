@@ -76,13 +76,15 @@ function excerptFor(note: Searchable): string {
  * are already loaded, and matching words against them is work a phone does
  * between one keystroke and the next. The words inside a note are the
  * server's search, which runs a moment behind; finding a note by meaning is
- * the other search again, and it is a button.
+ * the other search again, run once the words have settled.
  */
 export function findNotes<T extends Searchable>(notes: T[], query: string): Found<T>[] {
   const terms = fold(query)
     .split(/\s+/)
     .filter(Boolean);
-  if (terms.length === 0) return [];
+  // No words, only filters: every note let through, newest first.
+  const newest = (a: T, b: T) => (a.recorded_at < b.recorded_at ? 1 : a.recorded_at > b.recorded_at ? -1 : 0);
+  if (terms.length === 0) return notes.filter((n) => n.status === "done").sort(newest).map((note) => ({ note, excerpt: excerptFor(note) }));
 
   const hits: { note: T; score: number }[] = [];
 

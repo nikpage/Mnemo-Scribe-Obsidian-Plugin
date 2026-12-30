@@ -124,6 +124,11 @@ ${R} .scribe-confirm { position: sticky; bottom: 0; z-index: 5; padding-top: 12p
 ${R} .scribe-confirm[data-state="open"] > div { animation: scribe-pop-in var(--motion) var(--motion-ease); }
 ${R} .scribe-confirm[data-state="closed"] > div { animation: scribe-pop-out var(--motion) var(--motion-ease) forwards; }
 ${R} .scribe-confirm > div { background: var(--s-bg); border: 1px solid var(--s-line); border-radius: var(--s-card); padding: 14px; box-shadow: 0 4px 16px rgba(0, 0, 0, .18); }
+${R} .scribe-menu { position: relative; display: inline-flex; flex-shrink: 0; }
+${R} .scribe-menu svg { width: 16px; height: 16px; }
+${R} .scribe-menu-list { position: absolute; right: 0; top: 100%; z-index: 6; margin-top: 4px; min-width: 160px; display: flex; flex-direction: column; background: var(--s-bg); border: 1px solid var(--s-line); border-radius: var(--s-card); padding: 4px; box-shadow: 0 4px 16px rgba(0, 0, 0, .18); }
+${R} .scribe-menu-list button { all: unset; box-sizing: border-box; cursor: pointer; padding: 8px 12px; border-radius: 6px; }
+${R} .scribe-menu-list button:hover, ${R} .scribe-menu-list button:focus-visible { background: var(--s-line); }
 ${R} .scribe-confirm .scribe-row { justify-content: flex-end; margin-top: 16px; }
 `;
 
@@ -197,6 +202,14 @@ ${R} .w-4 { width: 16px; }
 ${R} .h-8 { height: 32px; }
 ${R} .w-auto { width: auto; }
 ${R} .w-24 { width: 96px; }
+${R} .min-h-0 { min-height: 0; }
+${R} .fixed { position: sticky; }
+${R} .inset-x-0 { left: 0; right: 0; }
+${R} .bottom-36, ${R} .md\:bottom-6 { bottom: 12px; }
+${R} .z-40 { z-index: 4; }
+${R} .pointer-events-none { pointer-events: none; }
+${R} .pointer-events-auto { pointer-events: auto; }
+${R} .shadow-lg { box-shadow: 0 4px 16px rgba(0, 0, 0, .18); }
 ${R} .grid { display: grid; }
 ${R} .overflow-y-auto { overflow-y: auto; }
 ${R} .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

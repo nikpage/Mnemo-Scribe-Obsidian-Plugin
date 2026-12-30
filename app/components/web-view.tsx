@@ -3,16 +3,19 @@
 // [Librarian, Guru]
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import useSWR, { preload } from "swr";
+import { useRouter } from "next/navigation";
+import { thinkHref } from "@/lib/note/think";
 import { allAnswered, answered, answeredNow, api, useApi } from "@/lib/api";
 import { useLang } from "@/hooks/use-lang";
 import { formatDateShort, formatFactDate } from "@/lib/format";
-import { type Walk, type WalkEdge, type WalkNode, type WalkStore, WALK_STORE_URL, ALL_TAG, buildWalk, inputOf, oneStep } from "@/lib/note/walk";
+import { type Walk, type WalkEdge, type WalkNode, type WalkStore, type Centre, WALK_STORE_URL, ALL_TAG, buildWalk, inputOf, oneStep } from "@/lib/note/walk";
 import { type Layout, type Side, SIDE_GAP, SIDE_MIN, SIDE_W, layoutWalk, markAt, pictureWidth } from "@/lib/note/walk-layout";
 import { type Share, type Picture, mergeWalks } from "@/lib/note/walk-set";
 import { CLUSTER_MIN_NODES, type Meaning, type Tie } from "@/lib/note/walk-clusters";
 import { meaningFrom } from "@/lib/note/walk-meaning";
-import { LEVEL_WIDTH, type Row, connectionsOf, drawOrder, isStruck, levelColour, levelOfRing, listOf, nameOf, setAllLabel, shownOf } from "@/lib/note/walk-levels";
+import { LEVEL_WIDTH, type Row, connectionsOf, drawOrder, isStruck, levelColour, levelOfRing, listOf, isMade, nameOf, setAllLabel, shownOf } from "@/lib/note/walk-levels";
 import { ShareGlyph, ShareMark, WalkList } from "@/components/walk-list";
+import { AddToButton } from "@/components/add-to";
 import { NoteLink } from "@/components/note-link";
 import { PHRASE } from "@/components/note-links";
 import { Button, Cost, Notice, Pill, Reveal } from "@/components/ui";
@@ -20,7 +23,7 @@ import { showPicture } from "@/lib/note/web-picture";
 import type { WebSet } from "@/lib/note/web-set";
 import { BRAIN_VIEWS, type BrainView, brainOnly, withBrain } from "@/lib/note/walk-brain";
 import { type Kind, pickOf, readingOf } from "@/lib/note/what-next-target";
-import { BrainOf, JOB_LABEL, ReadingById, quoteUrl } from "@/components/what-next";
+import { JOB_LABEL, ReadingById, quoteUrl } from "@/components/what-next";
 import type { Quote } from "@/components/reading-prose";
 
 /**
@@ -37,7 +40,7 @@ import type { Quote } from "@/components/reading-prose";
  * Free of Next and server code.
  */
 
-type Where = { tag: string } | { note: string };
+type Where = Centre;
 type T = ReturnType<typeof useLang>["t"];
 type Lang = ReturnType<typeof useLang>["lang"];
 
@@ -66,7 +69,7 @@ const meaningUrlOf = (w: Walk | null, multi: boolean): string | null => {
   const ids = meaningIdsOf(w, multi);
   return ids.length ? `/api/notes/walk-meaning?ids=${encodeURIComponent(ids.join(","))}` : null;
 };
-const url = (at: Where | null) => (!at ? "/api/notes/walk" : "tag" in at ? `/api/notes/walk?tag=${encodeURIComponent(at.tag)}` : `/api/notes/walk?note=${encodeURIComponent(at.note)}`);
+const url = (at: Where | null) => (!at ? "/api/notes/walk" : "tag" in at ? `/api/notes/walk?tag=${encodeURIComponent(at.tag)}` : "found" in at ? `/api/notes/walk?found=${at.found.join(",")}` : `/api/notes/walk?note=${encodeURIComponent(at.note)}`);
 type Walkable = Exclude<WalkNode, { kind: "brain" }>;
 const whereOf = (n: Walkable): Where => (n.kind === "tag" ? { tag: n.name } : { note: n.note.id });
 /** The functions a Brain output can be, in the Brain panel's order. */
@@ -169,35 +172,41 @@ function curve(ax: number, ay: number, bx: number, by: number, bow: number): str
   return `M${ax} ${ay} Q${mx - dy * bow} ${my + dx * bow} ${bx} ${by}`;
 }
 
+/** What the map starts from: what a search found (its notes and what to call them), one note, or a set of tags. */
+export type MapStart = { set?: WebSet; note?: string | null; found?: { ids: string[]; title: string } | null };
+
 /**
- * The Web: one picture for the set in the address (`?set=`), every anchor an
- * orange centre in it, one list per anchor beside it; a bare address is the
- * one walk from the tag with most notes.
+ * The map, on Search's page: one picture for what it starts from. What a
+ * search found hangs from one centre; a set of tags gives every anchor an
+ * orange centre and a list of its own beside it; nothing is the walk from
+ * every note.
  */
-export function WebView({ set }: { set?: WebSet }) {
-  return <WalkPanel anchorKey={(set?.live ?? []).join(",")} struck={set?.struck ?? NO_TAGS} />;
+export function WebView({ set, note, found }: MapStart) {
+  const starts: Where[] = found ? [{ found: found.ids }] : note ? [{ note }] : (set?.live ?? []).map((tag) => ({ tag }));
+  return <WalkPanel startKey={JSON.stringify(starts)} foundTitle={found?.title} struck={set?.struck ?? NO_TAGS} />;
 }
 
 /**
  * The picture of a set's anchors, or of the usual centre; a walk taken since goes where it was taken, and Back returns.
  * The list's rows make the trail: the notes and tags pressed, kept across walks, each lit with what one step reaches.
- * "View this map" draws only the trail, each a centre with what one step reaches; "Use" opens the Brain on exactly it.
+ * "View this map" draws only the trail, each a centre with what one step reaches; "Use" opens Think on exactly it,
+ * "Add to…" puts it in an essay.
  */
-function WalkPanel({ anchorKey, struck: struckTags }: { anchorKey: string; struck: string[] }) {
+function WalkPanel({ startKey, foundTitle, struck: struckTags }: { startKey: string; foundTitle?: string; struck: string[] }) {
   const { t, lang } = useLang();
-  setAllLabel(t("walkAll"));
+  const router = useRouter();
+  setAllLabel(t("walkAll"), foundTitle ?? t("mapFound"));
   const struck = useMemo(() => new Set(struckTags), [struckTags]);
-  const anchors = useMemo(() => (anchorKey ? anchorKey.split(",") : []), [anchorKey]);
+  const anchors = useMemo(() => JSON.parse(startKey) as Where[], [startKey]);
   const [at, setAt] = useState<Where | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   // The bubble just chosen, marked at once while its walk is on the way.
   const [chosen, setChosen] = useState<string | null>(null);
   const [trail, setTrail] = useState<{ at: Where | null; map: Where[] | null; name: string }[]>([]);
-  // The trail, in the order pressed, and whether the picture is of it alone and the Brain open on it.
+  // The trail, in the order pressed, and whether the picture is of it alone.
   const [picks, setPicks] = useState<Walkable[]>([]);
   const [map, setMap] = useState<Where[] | null>(null);
-  const [using, setUsing] = useState(false);
-  const [seen, setSeen] = useState(anchorKey);
+  const [seen, setSeen] = useState(startKey);
   // Brain outputs: none, with the notes, or in their place; one function or any; the one opened under the picture.
   const [view, setView] = useState<BrainView>("off");
   const [job, setJob] = useState<Kind | null>(null);
@@ -206,8 +215,8 @@ function WalkPanel({ anchorKey, struck: struckTags }: { anchorKey: string; struc
   const [reading, setReading] = useState<string | null>(null);
   if (opened && opened !== reading) setReading(opened);
   // A new set starts from itself: a walk taken from the old one is let go.
-  if (seen !== anchorKey) {
-    setSeen(anchorKey);
+  if (seen !== startKey) {
+    setSeen(startKey);
     setAt(null);
     setMap(null);
     setTrail([]);
@@ -228,7 +237,7 @@ function WalkPanel({ anchorKey, struck: struckTags }: { anchorKey: string; struc
   }
   const store = { data: held, error: live.error };
   const serverMode = store.data?.more === true;
-  const starts: Where[] = useMemo(() => map ?? (at ? [at] : anchors.map((tag) => ({ tag }))), [map, at, anchors]);
+  const starts: Where[] = useMemo(() => map ?? (at ? [at] : anchors), [map, at, anchors]);
   const asked = starts.length ? starts.map(url) : [url(null)];
   const remote = useSWR<Walk[]>(serverMode ? walksKey(asked) : null, fetchWalks, { keepPreviousData: true, revalidateOnFocus: false, revalidateOnReconnect: false });
   const input = useMemo(() => (store.data && !store.data.more ? inputOf(store.data) : null), [store.data]);
@@ -371,7 +380,7 @@ function WalkPanel({ anchorKey, struck: struckTags }: { anchorKey: string; struc
     const empty = !res.error && !wanted;
     return (
       <div ref={setOuter}>
-        <h1 className="mb-2 text-2xl font-bold">{t("webTitle")}</h1>
+        <h2 className="mb-2 text-2xl font-bold">{t("webTitle")}</h2>
         {res.error || empty ? <Notice tone={empty || gone ? "info" : "error"}>{empty || gone ? t("webEmpty") : t("webFailed")}</Notice> : <div ref={setStage} style={{ width: pictureWidth(room), border: "1px solid transparent" }} />}
       </div>
     );
@@ -387,7 +396,7 @@ function WalkPanel({ anchorKey, struck: struckTags }: { anchorKey: string; struc
       setPicked(node.id);
       return;
     }
-    if (node.id === walk.centre) return;
+    if (node.id === walk.centre || isMade(node)) return;
     setTrail((tr) => [...tr, { at, map, name: heading }]);
     setAt(whereOf(node));
     setMap(null);
@@ -412,7 +421,7 @@ function WalkPanel({ anchorKey, struck: struckTags }: { anchorKey: string; struc
   // A list row: a Brain output opens as its bubble does; anything else joins the trail, or leaves it.
   const tap = (node: WalkNode) => {
     if (node.kind === "brain") return go(node);
-    if (node.kind === "tag" && node.name === ALL_TAG) return;
+    if (isMade(node)) return;
     setPicks((ps) => (ps.some((p) => p.id === node.id) ? ps.filter((p) => p.id !== node.id) : [...ps, node]));
     setHover(null);
     setPicked(null);
@@ -429,6 +438,9 @@ function WalkPanel({ anchorKey, struck: struckTags }: { anchorKey: string; struc
     setChosen(null);
   };
   const chosenIds = new Set(picks.map((p) => p.id));
+  // What a search found and the picture leaves out: past its limit, or not on the normal shelf.
+  const foundCount = !at && !map && anchors[0] && "found" in anchors[0] ? anchors[0].found.length : 0;
+  const drawnFound = foundCount ? pic!.walks[0].nodes.filter((n) => n.kind === "note" && n.ring === 1).length : 0;
 
   const pos = (d: Drawn) => {
     const a = d.mode === "leave" ? 1 - e : d.mode === "enter" ? e : 1;
@@ -760,21 +772,12 @@ function WalkPanel({ anchorKey, struck: struckTags }: { anchorKey: string; struc
             {t("walkTrailMap")}
           </Button>
           <TrailFill fill={price?.fill} t={t} />
-          <Button size="sm" variant="primary" tip={t("tipWalkTrailUse")} aria-expanded={using} onClick={() => setUsing(!using)}>
+          <AddToButton things={picks.flatMap((p) => (p.kind === "note" ? [{ ref: `note:${p.id}` }] : p.kind === "tag" ? [{ ref: `tag:${nameOf(p).replace(/^#/, "")}` }] : []))} />
+          <Button size="sm" variant="primary" tip={t("tipWalkTrailUse")} onClick={() => pick && router.push(thinkHref({ pick, alone: true }))}>
             {t("walkTrailUse")}
             <Cost credits={price?.credits} why={price?.credits != null ? t("costReading", { n: price.credits, notes: price.notes ?? 0, balance: price.balance ?? 0 }) : undefined} />
           </Button>
         </div>
-      )}
-      {using && pick && (
-        <section className="mb-3 rounded-2xl border border-border bg-card p-3">
-          <div className="mb-2">
-            <Button size="sm" variant="secondary" tip={t("tipWalkTrailClose")} onClick={() => setUsing(false)}>
-              {t("walkBrainClose")}
-            </Button>
-          </div>
-          <BrainOf key={priced?.target} pick={pick} alone />
-        </section>
       )}
       <div className="mb-3 flex flex-wrap items-center gap-3">
         {trail.length > 0 && (
@@ -782,7 +785,7 @@ function WalkPanel({ anchorKey, struck: struckTags }: { anchorKey: string; struc
             {t("walkBack", { name: trail[trail.length - 1].name })}
           </Button>
         )}
-        <h1 className="text-2xl font-bold">{multi ? heading : nameOf(centre)}</h1>
+        <h2 className="text-2xl font-bold">{multi ? heading : nameOf(centre)}</h2>
         {!multi && (
           <span className="text-sm text-muted-foreground">
             {centre.kind === "tag" ? t("webNotes", { n: centre.count }) : formatDateShort(centre.at, lang)}
@@ -797,6 +800,7 @@ function WalkPanel({ anchorKey, struck: struckTags }: { anchorKey: string; struc
         {centre.kind === "note" && summaryOf(centre) && <p className="w-full text-sm text-muted-foreground">{summaryOf(centre)}</p>}
       </div>
       {brainBar}
+      {foundCount > drawnFound && <p className="mb-2 text-sm text-muted-foreground">{t("mapShows", { shown: drawnFound, n: foundCount })}</p>}
       {view !== "off" && !walk.nodes.some((n) => n.kind === "brain") && <p className="mb-2 text-sm text-muted-foreground">{t("walkBrainNone")}</p>}
 
       {beside ? (

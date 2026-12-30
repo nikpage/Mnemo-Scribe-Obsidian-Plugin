@@ -80,4 +80,4 @@ export function outputOut(drew: Drew, out: { hidden: Set<string>; brainOff: Set<
 }
 
 /** Where the switches are set: the lists' notice opens it. */
-export const SWITCHES_PAGE = "/tags";
+export const SWITCHES_PAGE = "/organise";

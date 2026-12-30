@@ -5,12 +5,14 @@ import { useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { useLang } from "@/hooks/use-lang";
-import { send, useApi } from "@/lib/api";
-import { type AskStart, JOB_LABEL, ReadingText } from "@/components/what-next";
+import { allAnswered, send, useApi } from "@/lib/api";
+import { JOB_LABEL, ReadingText } from "@/components/what-next";
 import { formatCount, formatDate } from "@/lib/format";
 import { NoteRow } from "@/components/note-row";
 import { NoteLink } from "@/components/note-link";
 import { Button, Heading, List, Notice, buttonClass } from "@/components/ui";
+import { ThingActions } from "@/components/add-to";
+import { type EssayRow, EssayRows, PIECES, stageAt } from "@/components/essay-rows";
 import { SwitchesNotice } from "@/components/switches-notice";
 import { EVERYTHING, subjectOf, type Scope } from "@/lib/note/what-next-target";
 import { reportHref } from "@/lib/note/brain-library";
@@ -18,20 +20,16 @@ import type { Home } from "@/lib/note/home";
 import type { Todo } from "@/lib/note/todos";
 
 /**
- * The first screen: what is waiting on the person, this week's report's
- * headlines, the open to-dos (tick one
- * off, say which note it led to or none), how much is in the store, the
- * newest of what Brain wrote and the notes added last. One free read
- * (`/api/notes/home`); nothing on it calls a model. The app and the plugins
+ * The first screen: what is waiting on the person, the essays in development,
+ * the open to-dos (tick one off, say which note it led to or none), this
+ * week's report's headlines, how much is in the store, the
+ * newest of what Brain wrote and the notes added last. Free reads
+ * (`/api/notes/home`, the essays); nothing on it calls a model. The app and the plugins
  * draw this same file.
  */
 
-/** Asks the shell to show Brain (an event that bubbles up): the app opens its sheet, a plugin its tab. */
-export const OPEN_BRAIN = "scribe:open-brain";
-/** What the Brain opens on, carried by OPEN_BRAIN: a question from Search's Ask, or nothing. */
-export type BrainStart = { ask?: AskStart };
-
 const SHOWN = 8;
+const ESSAYS_SHOWN = 4;
 const READINGS_SHOWN = 2;
 const HIDE_KEY = "scribe-home-needs-hidden";
 
@@ -62,6 +60,7 @@ function remember(hidden: boolean) {
 export function HomeDashboard({ links = true }: { links?: boolean }) {
   const { lang, t } = useLang();
   const { data } = useApi<Home>("/api/notes/home");
+  const essays = useApi<{ pieces: EssayRow[] }>(PIECES);
   const [ticked, setTicked] = useState<Record<string, Ticked>>({});
   const [showAll, setShowAll] = useState(false);
   const [moreReadings, setMoreReadings] = useState(false);
@@ -70,7 +69,7 @@ export function HomeDashboard({ links = true }: { links?: boolean }) {
   const [problem, setProblem] = useState<string | null>(null);
 
   // A screen draws once, whole.
-  if (!data) return null;
+  if (!data || !allAnswered(essays)) return null;
 
   const save = (todo: Todo, done: boolean) => send("/api/notes/todos", "PUT", { id: todo.noteId, text: todo.text, done });
   const set = (todo: Todo, next: Ticked | null) =>
@@ -103,6 +102,8 @@ export function HomeDashboard({ links = true }: { links?: boolean }) {
   const done = Object.values(ticked);
   const openCount = open.length;
 
+  // Last touched first, each with what it waits for.
+  const working = (essays.data?.pieces ?? []).filter((p) => stageAt(p) !== "finished").sort((a, b) => b.touched.localeCompare(a.touched));
   const waiting = data.needs.tags > 0;
   // This week's report, when it is written: its headlines on a card of their own.
   const report = data.needs.report ? data.insights : [];
@@ -164,7 +165,7 @@ export function HomeDashboard({ links = true }: { links?: boolean }) {
             <div className="space-y-1 text-sm">
               {data.needs.tags > 0 &&
                 (links ? (
-                  <Link href="/tags" data-tip={t("tipTagQuestions")} className={buttonClass("secondary", "sm")}>
+                  <Link href="/organise" data-tip={t("tipTagQuestions")} className={buttonClass("secondary", "sm")}>
                     {t("homeTagQuestions", { n: data.needs.tags })}
                   </Link>
                 ) : (
@@ -191,25 +192,13 @@ export function HomeDashboard({ links = true }: { links?: boolean }) {
     )}
   </section>
 
-      {report.length > 0 && (
-        <section data-report>
-          <Heading>{t("homeReport")}</Heading>
-          <Notice tone="primary" className="space-y-1 text-sm">
-            <ul className="space-y-1">
-              {report.map((insight) => (
-                <li key={insight.headline} className="font-medium">
-                  {insight.headline}
-                </li>
-              ))}
-            </ul>
-            {links && (
-              <Link href={reportHref(report[0].week)} data-tip={t("tipHomeReport")} className={buttonClass("secondary", "sm")}>
-                {t("libraryReport", { week: formatDate(report[0].week, lang) })}
-              </Link>
-            )}
-          </Notice>
-        </section>
-      )}
+      <section>
+        <Heading>{t("homeEssays")}</Heading>
+        {working.length > 0 && <EssayRows rows={working.slice(0, ESSAYS_SHOWN)} />}
+        <Link href={working.length ? "/develop" : "/develop/new"} data-tip={t(working.length ? "tipWrite" : "tipEssayNew")} className={`${buttonClass("secondary", "sm")} ${working.length ? "mt-2" : ""}`}>
+          {t(working.length ? "homeEssaysAll" : "essayNew")}
+        </Link>
+      </section>
 
       <section>
         <Heading>{t("homeTodos")}</Heading>
@@ -255,6 +244,26 @@ export function HomeDashboard({ links = true }: { links?: boolean }) {
         )}
       </section>
 
+      {report.length > 0 && (
+        <section data-report>
+          <Heading>{t("homeReport")}</Heading>
+          <Notice tone="primary" className="space-y-1 text-sm">
+            <ul className="space-y-1">
+              {report.map((insight) => (
+                <li key={insight.headline} className="font-medium">
+                  {insight.headline}
+                </li>
+              ))}
+            </ul>
+            {links && (
+              <Link href={reportHref(report[0].week)} data-tip={t("tipHomeReport")} className={buttonClass("secondary", "sm")}>
+                {t("libraryReport", { week: formatDate(report[0].week, lang) })}
+              </Link>
+            )}
+          </Notice>
+        </section>
+      )}
+
       <section>
         <Heading>{t("homeBrain")}</Heading>
         {data.readings.length === 0 ? (
@@ -279,6 +288,7 @@ export function HomeDashboard({ links = true }: { links?: boolean }) {
                       {isOpen && (
                         <div className="pb-3 pl-10 pr-4">
                           <ReadingText scope={reading.scope as Scope} target={reading.target} />
+                          <ThingActions thing={`reading:${reading.id}`} />
                         </div>
                       )}
                     </details>

@@ -23,7 +23,7 @@ export type ShelfRow = LibraryRow & { week?: string; headlines?: string[] };
 export type ShelfKind = Kind | "report";
 
 /** A week's report as its own page names it. */
-export const reportHref = (week: string) => `/brain/report/${week}`;
+export const reportHref = (week: string) => `/think/report/${week}`;
 
 /**
  * Everything the library lists: the readings, then each week's report as one

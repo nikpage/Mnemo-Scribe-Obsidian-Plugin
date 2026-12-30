@@ -1,7 +1,8 @@
 "use client";
 
 // [Guru]
-import { EssayLink } from "@/components/essay-link";
+import { AddToButton, ThingActions } from "@/components/add-to";
+import { ITEMS } from "@/lib/writing/essay-shape";
 import { type ReactNode, useMemo, useState } from "react";
 import { ApiError, allAnswered, answeredNow, send, useApi } from "@/lib/api";
 import { useCounts } from "@/hooks/use-notes-page";
@@ -12,14 +13,15 @@ import { formatDate, formatFactDate } from "@/lib/format";
 import { readingSections } from "@/lib/note/reading-sections";
 import { EVERYTHING, type Kind, type Narrow, type Scope, type Trail, dropTag, flipTag, liveNarrow, monthsBefore, readingOf, startOf, subjectOf } from "@/lib/note/what-next-target";
 import { type LibraryRow, askedOf, kindOf } from "@/lib/note/brain-library";
-import { webSetHref } from "@/lib/note/web-set";
+import { MAP, webSetHref } from "@/lib/note/web-set";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { tipOf } from "@/lib/tooltip";
 import { Button, Chip, Cost, Heading, Input, Notice, Options, Pill, buttonClass } from "@/components/ui";
 import { NoteSection } from "@/components/note-section";
 import { SwitchesNotice } from "@/components/switches-notice";
-import type { Kind as NoteKind } from "@/lib/note/kinds";
+import { type Kind as NoteKind, KIND_NAME } from "@/lib/note/kinds";
+import type { AskStart } from "@/lib/note/think";
 import { Additions, PressButton, Prose, type Quote, ReadingProse, Sections, type Spent, SpentLine, type Under } from "@/components/reading-prose";
 
 type Status = "running" | "done" | "failed";
@@ -31,8 +33,6 @@ type Job = Kind | "ask";
 /** A written answer as the server holds it while it is written and after. */
 type Asked = { status: Status; answer: string | null; declined: boolean; spent?: Spent };
 
-/** A question brought from Search: its words and the filters it was typed under. */
-export type AskStart = { q: string; tags: string[]; kinds?: NoteKind[]; from: string | null; language: string | null; actions: boolean };
 
 /** The jobs in the order they are offered, each named by what the person is about to do. */
 const JOBS: Kind[] = ["inspiration", "next-best", "study", "log"];
@@ -122,7 +122,7 @@ function useAsk(on: boolean) {
   const failed = answering?.status === "failed" ? t("whatNextFailed") : done?.declined ? t("aiDeclinedAsk") : null;
 
   /** Asks `body.q` at the price shown; a changed price is shown instead and nothing runs. */
-  async function press(body: { q: string; tags: string[]; from: string | null; to: string | null; language: string | null; actions: boolean }) {
+  async function press(body: { q: string; tags: string[]; from: string | null; to: string | null; language: string | null; actions: boolean; kinds: NoteKind[] }) {
     setPressing(true);
     setAskId(null);
     setNote(null);
@@ -186,11 +186,7 @@ function ReadingBody({ reading, label }: { reading: ReturnType<typeof useReading
                   <Cost credits={price?.credits} why={why} />
                 </Button>
               ))}
-            {section.heading && section.body && subjectOf(done.target)?.kind === "inspiration" && (
-              <div>
-                <EssayLink from={`reading:${done.id}`} about={`${section.heading}\n\n${section.body}`} />
-              </div>
-            )}
+            {section.heading && section.body && <AddToButton things={[{ ref: `reading:${done.id}`, quote: `${section.heading}\n\n${section.body}`.slice(0, ITEMS.quote) }]} />}
           </section>
         );
       })}
@@ -337,16 +333,16 @@ export function WhatNext({ scope, target = "" }: { scope: "overview" | "tags" | 
 /**
  * The Brain for the store: its tags on offer, most used first, and centred
  * on `centreId` when a note is open, or on `ask`, a question brought from
- * Search. The app's Brain panel and the plugins' Brain tab are both this,
- * drawn once all is in. `map` offers "Pick on the map" (the app's panel).
+ * Search. The app's Think and the plugins' Think tab are both this, drawn
+ * once all is in. `earlier` is false where every reading is listed beside it.
  */
-export function BrainOf({ within, struck, alone, centreId, of, pick, ask, map = false }: { within?: string[]; struck?: string[]; alone?: boolean; centreId?: string; of?: { id: string; title: string }; pick?: Trail; ask?: AskStart; map?: boolean }) {
+export function BrainOf({ within, struck, alone, centreId, of, pick, ask, earlier = true }: { within?: string[]; struck?: string[]; alone?: boolean; centreId?: string; of?: { id: string; title: string }; pick?: Trail; ask?: AskStart; earlier?: boolean }) {
   const counts = useCounts();
   const centre = useApi<{ recordings: { id: string; path: string }[] }>(centreId ? `/api/recordings?ids=${centreId}` : null);
   const tags = useMemo(() => tagsByUse(counts.data?.sets ?? []), [counts.data]);
   if (!allAnswered(counts, centreId ? centre : { data: null })) return null;
   const here = centre.data?.recordings[0];
-  return <BrainReading tags={tags} within={within} struck={struck} alone={alone} centre={here ? { id: here.id, title: here.path } : undefined} of={of} pick={pick} ask={ask} map={map} />;
+  return <BrainReading tags={tags} within={within} struck={struck} alone={alone} centre={here ? { id: here.id, title: here.path } : undefined} of={of} pick={pick} ask={ask} earlier={earlier} />;
 }
 
 /**
@@ -372,7 +368,7 @@ export type Which = ReturnType<typeof useWhich>;
  * note and the Brain output the notes start from. `alone` offers "Only these
  * notes"; a piece never reads elsewhere, so New piece leaves it out. `ask`
  * keeps to what a question can be asked within: tags it carries and dates,
- * with `extra` pills (Search's own filters). `map` is where "Pick on the map"
+ * with `extra` pills (Search's own filters). `map` is where "Show on map"
  * leads.
  */
 export function WhichNotes({ which, tags, centre, of, alone = true, ask = false, extra = [], map }: { which: Which; tags: string[]; centre?: { id: string; title: string }; of?: { id: string; title: string }; alone?: boolean; ask?: boolean; extra?: ReactNode[]; map?: string }) {
@@ -459,8 +455,8 @@ export function WhichNotes({ which, tags, centre, of, alone = true, ask = false,
           {t("brainAdd")}
         </Chip>
         {map && (
-          <Link href={map} data-tip={t("tipBrainMap")} className={`${buttonClass("secondary", "sm")} text-xs`}>
-            {t("brainMap")}
+          <Link href={map} data-tip={t("tipShowOnMap")} className={`${buttonClass("secondary", "sm")} text-xs`}>
+            {t("showOnMap")}
           </Link>
         )}
         {alone && !ask && (
@@ -551,7 +547,7 @@ export function BrainReading({
   of,
   pick,
   ask,
-  map = false,
+  earlier = true,
 }: {
   tags: string[];
   within?: string[];
@@ -566,15 +562,14 @@ export function BrainReading({
   pick?: Trail;
   /** Starts on Ask, this question and the filters it was typed under. */
   ask?: AskStart;
-  /** Offers "Pick on the map": the Web on the tags chosen. */
-  map?: boolean;
-  /** False where the app's own pages are not reachable. */
+  /** Lists the newest readings at the foot. */
+  earlier?: boolean;
 }) {
   const { lang, t } = useLang();
   const [job, setJob] = useState<Job>(ask ? "ask" : "picture");
   const [start] = useState(() => {
     const begun = startOf(ask ? ask.tags : within, { struck: struckAtStart, alone, centre: centre?.id, of: of?.id, pick });
-    return ask?.from ? { ...begun, narrow: { ...begun.narrow, from: ask.from.slice(0, 10) } } : begun;
+    return ask?.from || ask?.to ? { ...begun, narrow: { ...begun.narrow, from: ask.from?.slice(0, 10) ?? "", to: ask.to?.slice(0, 10) ?? "" } } : begun;
   });
   const which = useWhich(start);
   const { topics, live } = which;
@@ -583,6 +578,7 @@ export function BrainReading({
   // Search's own filters, kept until their × takes them away.
   const [language, setLanguage] = useState(ask?.language ?? null);
   const [actions, setActions] = useState(ask?.actions ?? false);
+  const [kinds, setKinds] = useState(ask?.kinds ?? []);
   const asking = useAsk(job === "ask");
   const q = question.replace(/\s+/g, " ").trim();
 
@@ -633,7 +629,7 @@ export function BrainReading({
           centre={centre}
           of={of}
           ask={job === "ask"}
-          map={map ? (live.only.length ? webSetHref({ live: live.only, struck: [] }) : "/web") : undefined}
+          map={live.only.length ? webSetHref({ live: live.only, struck: [] }) : MAP}
           extra={
             job === "ask"
               ? [
@@ -647,6 +643,11 @@ export function BrainReading({
                       {t("filterActions")}
                     </Pill>
                   ),
+                  ...kinds.map((kind) => (
+                    <Pill key={kind} onRemove={() => setKinds(kinds.filter((k) => k !== kind))} removeLabel={t("brainRemove")} tip={t("tipBrainFromSearch")} removeTip={t("tipBrainRemove")}>
+                      {t(KIND_NAME[kind])}
+                    </Pill>
+                  )),
                 ].filter(Boolean)
               : []
           }
@@ -657,7 +658,7 @@ export function BrainReading({
         <AskPress
           asking={asking}
           question={q}
-          onPress={() => void asking.press({ q, tags: live.only, from: live.from || null, to: live.to || null, language, actions })}
+          onPress={() => void asking.press({ q, tags: live.only, from: live.from || null, to: live.to || null, language, actions, kinds })}
         />
       ) : (
       <section className="space-y-1">
@@ -683,11 +684,11 @@ export function BrainReading({
       {job !== "ask" && asked && <ReadingBody reading={reading} label={labelOf(asked.scope, asked.target)} />}
       {job !== "ask" && asked && reading.done && (
         <div className="mb-4">
-          <EssayLink from={`reading:${reading.done.id}`} />
+          <ThingActions thing={`reading:${reading.done.id}`} />
         </div>
       )}
 
-      {latest.length > 0 && (
+      {earlier && latest.length > 0 && (
         <NoteSection id="brain-earlier" title={t("brainLibrary")}>
           <ul className="space-y-1">
             {latest.map((r) => (
@@ -735,7 +736,7 @@ function AskPress({ asking, question, onPress }: { asking: ReturnType<typeof use
           </Notice>
           {done.answer && asking.id && (
             <div className="mb-4">
-              <EssayLink from={`ask:${asking.id}`} />
+              <ThingActions thing={`ask:${asking.id}`} />
             </div>
           )}
         </div>

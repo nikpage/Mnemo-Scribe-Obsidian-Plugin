@@ -187,7 +187,7 @@ export default class MnemoPlugin extends Plugin {
         })
     );
 
-    this.addRibbonIcon("brain", "Mnemo Scribe panel: Home, Brain, Search, this note and Sync", () => void this.showPanel());
+    this.addRibbonIcon("brain", "Mnemo Scribe panel: Home, Search, Think, this note and Sync", () => void this.showPanel());
     this.addRibbonIcon("mic", "Mnemo Scribe: record a voice note, transcribed, summarised and filed", () => void this.record());
 
     // An edit in a synced folder is a note to send back, once the typing

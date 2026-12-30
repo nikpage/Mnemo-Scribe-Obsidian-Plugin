@@ -1,11 +1,14 @@
 "use client";
 
 // [Librarian]
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { api, useApi } from "@/lib/api";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { answered, useApi } from "@/lib/api";
+import { useCounts } from "@/hooks/use-notes-page";
 import type { Shelf } from "@/lib/note/shelf";
 import type { Kind } from "@/lib/note/kinds";
 import type { LibraryRow } from "@/lib/note/brain-library";
+import { type ReadQuery, readQuery, without } from "@/lib/note/read-query";
+import { MEANING_MS, WORDS_MS, meaningUrl, narrowed } from "@/lib/note/search-ask";
 
 export type SearchResult = {
   note: {
@@ -14,6 +17,7 @@ export type SearchResult = {
     recorded_at: string;
     path: string;
     tags: string[];
+    shelf?: Shelf;
     /** Narrowed by a tag: it reaches the note only through fiction. */
     in_fiction?: boolean;
   };
@@ -26,26 +30,37 @@ export type Filters = {
   /** Kinds one passage must all be, with the tags (`kindMatch()`). */
   kinds?: Kind[];
   from?: string | null;
+  to?: string | null;
   language?: string;
   actionsOnly?: boolean;
   /** Cold storage or Trash, searched only in their own view. None: the shelves search reads. */
   shelf?: Extract<Shelf, "cold" | "trash">;
+  /** What the map was opened on: a thing's address, a note, or any of these tags (`lib/note/anchors.ts`). */
+  on?: string;
+  note?: string;
+  any?: string[];
 };
 
 type Search = {
   query: string;
   setQuery: (q: string) => void;
+  /** How the words typed were understood: a tag, a date, and what is left to match. */
+  read: ReadQuery;
+  /** A chip's × : its text goes from the box. */
+  drop: (raw: string) => void;
+  /** A chip read wrongly: its text is plain words again. */
+  asWords: (raw: string) => void;
   /** The page owns the filters; the sidebar leaves them alone. */
   setFilters: (f: Filters) => void;
+  /** The filters with what was read from the words. */
+  within: Filters;
   results: SearchResult[] | null;
-  searching: boolean;
   /** Below this a query is not yet a search, and the groups stay on screen. */
   active: boolean;
-  /** Search by meaning as well as words. One run, when asked. */
-  runFuzzy: () => Promise<void>;
-  fuzzying: boolean;
-  /** Whether what is on screen came from a fuzzy run. */
-  fuzzy: boolean;
+  /** What only the meaning found, once the words have settled; its own group. */
+  meaning: SearchResult[];
+  /** Whether the meaning is still to come for the words on screen. */
+  meaningDue: boolean;
   /** More notes match by name or tag than are shown; `showMore` adds the next page of them. */
   more: boolean;
   showMore: () => void;
@@ -69,61 +84,86 @@ export function searchParams(query: string, f: Filters): URLSearchParams {
   if (f.tags?.length) params.set("tags", f.tags.join(","));
   if (f.kinds?.length) params.set("kinds", f.kinds.join(","));
   if (f.from) params.set("from", f.from);
+  if (f.to) params.set("to", f.to);
   if (f.language) params.set("language", f.language);
   if (f.actionsOnly) params.set("actions", "1");
   if (f.shelf) params.set("shelf", f.shelf);
+  if (f.on) params.set("on", f.on);
+  if (f.note) params.set("note", f.note);
+  if (f.any?.length) params.set("any", f.any.join(","));
   return params;
 }
 
 /** What the server's typed search answers: notes matching by name or tag, then by the words inside. */
 type Typed = { results: SearchResult[]; names?: { results: SearchResult[]; more: boolean }; brain?: LibraryRow[] };
 
+/** `value` once it has stood still for `ms`. */
+function useStill(value: string, ms: number): string {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return settled;
+}
+
+const NO_SETS: { tags: string[] }[] = [];
+
 /**
  * One search for the whole app, with two boxes onto it.
  *
- * Once typing pauses the server is asked, free — no model, nothing billed —
- * for the notes whose name or tags match, a page at a time, and under them
- * the notes whose own words do. The browser holds no list of every note to
- * match against: that list was every screen's wait. What was found for the
- * words before stays on screen until the new answer lands, so the list never
- * blinks empty. Searching by meaning is still the button.
+ * What is typed is read first, here, by code (`readQuery()`): a #tag of theirs
+ * and a loose date become filters. Once typing pauses the server is asked,
+ * free — no model, nothing billed — for the notes whose name or tags match, a
+ * page at a time, and under them the notes whose own words do. The browser
+ * holds no list of every note to match against: that list was every screen's
+ * wait. What was found for the words before stays on screen until the new
+ * answer lands, so the list never blinks empty. The meaning is asked once,
+ * when the words have stood still for longer, and what it adds is a group of
+ * its own under the rest, so nothing already on screen moves.
  */
 export function SearchProvider({ children }: { children: React.ReactNode }) {
   const [query, setQuery] = useState("");
   const [filters, setFiltersState] = useState<Filters>({});
-  const [fuzzyResults, setFuzzyResults] = useState<SearchResult[] | null>(null);
-  const [fuzzying, setFuzzying] = useState(false);
-  const [fuzzy, setFuzzy] = useState(false);
+  const [plain, setPlain] = useState<string[]>([]);
+  const [today] = useState(() => new Date());
+  const sets = useCounts().data?.sets ?? NO_SETS;
+  const known = useMemo(() => [...new Set(sets.flatMap((s) => s.tags))], [sets]);
 
   // Filters arrive as a fresh object on every render of the page, so they are
   // compared by what they say rather than by identity.
-  const key = JSON.stringify(filters);
   const setFilters = (f: Filters) => {
     setFiltersState((prev) => (JSON.stringify(f) === JSON.stringify(prev) ? prev : f));
   };
 
-  const trimmed = query.trim();
-  const active = trimmed.length >= MIN;
+  const read = useMemo(() => readQuery(query, known, today, plain), [query, known, today, plain]);
+  const within = useMemo(() => narrowed(filters, read), [filters, read]);
+  const words = read.words;
+  const key = searchParams("", within).toString();
+  const narrows = [...searchParams("", { ...within, shelf: undefined }).keys()].length > 1;
+  const active = words.length >= MIN || narrows;
 
-  // Asked once typing pauses, never per keystroke.
-  const [settled, setSettled] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(active ? trimmed : ""), 250);
-    return () => clearTimeout(timer);
-  }, [trimmed, active]);
+  // Asked once typing pauses, never per keystroke. One ask is the words and the filters together.
+  const asked = active ? JSON.stringify([words.length >= MIN ? words : "", key]) : "";
+  const settled = useStill(asked, WORDS_MS);
 
   // Pages of name matches for this search; a new search starts at one.
-  const asking = `${settled}|${key}`;
-  const [named, setNamed] = useState({ asking, pages: 1 });
-  const pages = named.asking === asking ? named.pages : 1;
-  const params = searchParams(settled, filters);
-  params.set("names", String(pages));
-  const typedRes = useApi<Typed>(settled ? `/api/notes/search?${params}` : null, { keepPreviousData: true, revalidateOnFocus: false });
+  const [named, setNamed] = useState({ asking: settled, pages: 1 });
+  const pages = named.asking === settled ? named.pages : 1;
+  const typedUrl = useMemo(() => {
+    if (!settled) return null;
+    const [q, rest] = JSON.parse(settled) as [string, string];
+    const params = new URLSearchParams(rest);
+    params.set("q", q);
+    params.set("names", String(pages));
+    return `/api/notes/search?${params}`;
+  }, [settled, pages]);
+  const typedRes = useApi<Typed>(typedUrl, { keepPreviousData: true, revalidateOnFocus: false });
   const typed = active ? typedRes.data : undefined;
 
   // The two answers are one list: what matched by name or tag, then what only
   // the note's own words matched, each note once.
-  const words = useMemo(() => {
+  const results = useMemo(() => {
     if (!typed) return null;
     const names = typed.names?.results ?? [];
     const seen = new Set(names.map((r) => r.note.id));
@@ -132,59 +172,35 @@ export function SearchProvider({ children }: { children: React.ReactNode }) {
   const more = Boolean(typed?.names?.more);
   const brain = useMemo(() => typed?.brain ?? [], [typed]);
 
-  // A fuzzy run answers one query. The moment the query changes it is stale,
-  // so what is on screen goes back to the words.
-  const answering = useRef("");
-  const results = fuzzy && answering.current === trimmed ? fuzzyResults : words;
-  // What was found before stays on screen while the next answer is on its way.
-  const searching = false;
-  // A fuzzy run that comes back after the query moved on is thrown away.
-  const latest = useRef(0);
+  // By meaning: a model call, so only for words that have stopped changing, and never the same ones twice.
+  const still = useStill(asked, MEANING_MS);
+  const byMeaning = useApi<Typed>(meaningUrl({ asked, still, shelf: within.shelf }), {
+    revalidateOnFocus: false,
+    revalidateOnReconnect: false,
+    revalidateIfStale: false,
+    dedupingInterval: 10 * 60_000,
+  });
+  const meaning = useMemo(() => {
+    const shown = new Set((results ?? []).map((r) => r.note.id));
+    return (byMeaning.data?.results ?? []).filter((r) => r.note && !shown.has(r.note.id));
+  }, [byMeaning.data, results]);
+  const meaningDue = meaningUrl({ asked, still: asked, shelf: within.shelf }) !== null && (still !== asked || !answered(byMeaning));
 
-  /**
-   * The same query again, this time by meaning as well as by words. It costs
-   * a model call, so it happens once, on the press, and never on a keystroke.
-   */
-  async function runFuzzy() {
-    if (!active) return;
-    const mine = ++latest.current;
-    answering.current = trimmed;
-    setFuzzying(true);
-    try {
-      const params = searchParams(trimmed, filters);
-      params.set("fuzzy", "1");
-      const found = await api<{ results: SearchResult[] }>(`/api/notes/search?${params}`).then(
-        (data) => data.results,
-        () => []
-      );
-      if (mine === latest.current) {
-        setFuzzyResults(found);
-        setFuzzy(true);
-      }
-    } catch {
-      /* the word results already on screen stay */
-    }
-    setFuzzying(false);
-  }
-
-  const value = useMemo(
-    () => ({
-      query,
-      setQuery,
-      setFilters,
-      results,
-      searching,
-      active,
-      runFuzzy,
-      fuzzying,
-      fuzzy,
-      more,
-      showMore: () => setNamed({ asking, pages: pages + 1 }),
-      brain,
-    }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [query, results, searching, active, fuzzying, fuzzy, trimmed, key, more, asking, pages, brain]
-  );
-
+  const value: Search = {
+    query,
+    setQuery,
+    read,
+    drop: (raw) => setQuery(without(query, raw)),
+    asWords: (raw) => setPlain([...plain, raw]),
+    setFilters,
+    within,
+    results,
+    active,
+    meaning,
+    meaningDue,
+    more,
+    showMore: () => setNamed({ asking: settled, pages: pages + 1 }),
+    brain,
+  };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
